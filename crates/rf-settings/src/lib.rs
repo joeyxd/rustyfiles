@@ -3095,7 +3095,7 @@ pub fn main_window_only(b: BackdropPref) -> bool {
 /// `RUSTYFILES_NO_BACKDROP=1` answers "no" on any Windows, to look at that state on a developer's PC. Read once.
 pub fn materials_available() -> bool {
     static V: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *V.get_or_init(|| std::env::var_os("RUSTYFILES_NO_BACKDROP").is_none() && rf_win::osver::system_backdrops())
+    *V.get_or_init(|| std::env::var_os("NITRO_EXPLORER_NO_BACKDROP").is_none() && rf_win::osver::system_backdrops())
 }
 
 /// Whether rustyfiles's own HyperGlass (D3D11 + DirectComposition) may attach to the dock and glass popups.
@@ -3104,7 +3104,7 @@ pub fn materials_available() -> bool {
 /// does, issue 78). `RUSTYFILES_NO_BACKDROP=1` still turns it off for testing the plain fallback.
 pub fn glass_available() -> bool {
     static V: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *V.get_or_init(|| glass_available_for(std::env::var_os("RUSTYFILES_NO_BACKDROP").is_some())) && glass_gpu()
+    *V.get_or_init(|| glass_available_for(std::env::var_os("NITRO_EXPLORER_NO_BACKDROP").is_some())) && glass_gpu()
 }
 
 /// HyperGlass is drawn by the graphics card only (user, 2026-12-23: "HyperGlass is GPU only; on the CPU it falls back to Acrylic").
@@ -3627,24 +3627,24 @@ pub static BASELINE: crate::merge::BaselineCell = parking_lot::Mutex::new(None);
 /// Where data that can be rebuilt lives (remembered folder sizes): `%LOCALAPPDATA%\rustyfiles`,
 /// or `RUSTYFILES_CONFIG_DIR` when set, so test copies keep their data apart.
 pub fn local_data_dir() -> Option<std::path::PathBuf> {
-    if let Some(d) = std::env::var_os("RUSTYFILES_CONFIG_DIR").filter(|d| !d.is_empty()) {
+    if let Some(d) = std::env::var_os("NITRO_EXPLORER_CONFIG_DIR").filter(|d| !d.is_empty()) {
         return Some(std::path::PathBuf::from(d));
     }
     // the portable copy keeps everything in its own folder (issue 71)
     if let Some(d) = rf_win::portable::data_dir() {
         return Some(d);
     }
-    dirs::data_local_dir().map(|d| d.join("rustyfiles"))
+    dirs::data_local_dir().map(|d| d.join("nitro-explorer"))
 }
 
 /// `%APPDATA%\rustyfiles`, or `RUSTYFILES_CONFIG_DIR` when set (portable use, tests).
 pub fn app_dir() -> Option<std::path::PathBuf> {
-    if let Some(d) = std::env::var_os("RUSTYFILES_CONFIG_DIR").filter(|d| !d.is_empty()) {
+    if let Some(d) = std::env::var_os("NITRO_EXPLORER_CONFIG_DIR").filter(|d| !d.is_empty()) {
         return Some(std::path::PathBuf::from(d));
     }
     // the portable copy: its own `data` folder (`rf_win::portable`, issue 71)
     if let Some(d) = rf_win::portable::data_dir() {
         return Some(d);
     }
-    dirs::config_dir().map(|d| d.join("rustyfiles"))
+    dirs::config_dir().map(|d| d.join("nitro-explorer"))
 }

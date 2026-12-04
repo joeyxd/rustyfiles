@@ -297,7 +297,7 @@ mod tests {
 
     /// The built rustyfiles.exe beside the test's own (`cargo test` builds the binary of the package too).
     fn built_exe() -> Option<PathBuf> {
-        let exe = std::env::current_exe().ok()?.parent()?.parent()?.join("rustyfiles.exe");
+        let exe = std::env::current_exe().ok()?.parent()?.parent()?.join("nitro-explorer.exe");
         exe.is_file().then_some(exe)
     }
 

@@ -149,7 +149,7 @@ fn write_cached(root: &Path, path: &Path, size: u32, img: &image::RgbaImage) {
         enc.set_compression(png::Compression::Fast);
         enc.add_text_chunk("Thumb::URI".into(), uri.clone())?;
         enc.add_text_chunk("Thumb::MTime".into(), mtime.to_string())?;
-        enc.add_text_chunk("Software".into(), "rustyfiles".into())?;
+        enc.add_text_chunk("Software".into(), "nitro-explorer".into())?;
         let mut w = enc.write_header()?;
         w.write_image_data(img.as_raw())?;
         w.finish()?;

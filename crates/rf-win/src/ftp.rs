@@ -282,7 +282,7 @@ fn connect(u: &FtpUrl) -> std::io::Result<(Handle, Conn)> {
 
 /// [`connect`] with the login the user typed, or without one with the address's.
 fn sign_in(u: &FtpUrl, typed: Option<Login>) -> Result<(Handle, Conn), Refused> {
-    let agent = wide("rustyfiles");
+    let agent = wide("nitro-explorer");
     let session = Handle(unsafe { InternetOpenW(PCWSTR(agent.as_ptr()), INTERNET_OPEN_TYPE_PRECONFIG.0, PCWSTR::null(), PCWSTR::null(), 0) });
     if session.0.is_null() {
         return Err(Refused::Other(last_err("InternetOpen")));

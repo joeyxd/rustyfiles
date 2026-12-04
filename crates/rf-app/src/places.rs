@@ -1071,7 +1071,7 @@ impl Places {
             let gone = this.update(cx, |p, cx| {
                 // Demo hook (#3065): with RUSTYFILES_EJECT_FAKE=1 a made-up removable Z: drive is listed until it is force-stopped,
                 // and comes back once it is reconnected (the same switch the Dock's eject panel uses).
-                if std::env::var_os("RUSTYFILES_EJECT_FAKE").is_some() {
+                if std::env::var_os("NITRO_EXPLORER_EJECT_FAKE").is_some() {
                     drives.retain(|d| d.letter != 'Z');
                     if !crate::stopped_drives::is_stopped('Z', cx) {
                         drives.push(Drive {

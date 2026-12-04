@@ -1128,7 +1128,7 @@ impl<'a> Gen<'a> {
         let kids: String = page_ids.iter().map(|i| format!("{i} 0 R ")).collect();
         pdf.set(pages_id, format!("<< /Type /Pages /Kids [{kids}] /Count {} >>", page_ids.len()).into_bytes());
         pdf.set(catalog, format!("<< /Type /Catalog /Pages {pages_id} 0 R /PageMode /UseNone >>").into_bytes());
-        pdf.set(info, format!("<< /Title {} /Producer (rustyfiles) /Creator (rustyfiles) >>", pdf_text(title)).into_bytes());
+        pdf.set(info, format!("<< /Title {} /Producer (Nitro Explorer) /Creator (Nitro Explorer) >>", pdf_text(title)).into_bytes());
         Ok(pdf.finish(catalog, info))
     }
 }
@@ -1249,7 +1249,7 @@ impl PicturePdf {
         let kids: String = self.pages.iter().map(|i| format!("{i} 0 R ")).collect();
         self.pdf.set(self.pages_id, format!("<< /Type /Pages /Kids [{kids}] /Count {} >>", self.pages.len()).into_bytes());
         self.pdf.set(self.catalog, format!("<< /Type /Catalog /Pages {} 0 R >>", self.pages_id).into_bytes());
-        self.pdf.set(self.info, format!("<< /Title {} /Producer (rustyfiles) /Creator (rustyfiles) >>", pdf_text(title)).into_bytes());
+        self.pdf.set(self.info, format!("<< /Title {} /Producer (Nitro Explorer) /Creator (Nitro Explorer) >>", pdf_text(title)).into_bytes());
         self.pdf.finish(self.catalog, self.info)
     }
 }

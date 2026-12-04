@@ -31,7 +31,7 @@ fn main() {
     let size: u32 = args[0].parse().expect("size");
     let per: usize = args[1].parse().expect("count");
     // the video maker starts rustyfiles.exe as its helper: this example is not that exe, so the one beside it is named (or PROBE_HELPER_EXE)
-    if let Some(p) = std::env::var_os("PROBE_HELPER_EXE").map(std::path::PathBuf::from).or_else(|| std::env::current_exe().ok()?.parent()?.parent().map(|d| d.join("rustyfiles.exe"))) {
+    if let Some(p) = std::env::var_os("PROBE_HELPER_EXE").map(std::path::PathBuf::from).or_else(|| std::env::current_exe().ok()?.parent()?.parent().map(|d| d.join("nitro-explorer.exe"))) {
         rf_app::video_thumb::set_helper_exe(p);
     }
     unsafe {

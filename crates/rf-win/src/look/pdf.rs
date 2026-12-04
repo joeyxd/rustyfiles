@@ -322,7 +322,7 @@ mod tests {
     #[test]
     fn ending_child() {
         use windows::Win32::Graphics::{Direct3D::D3D_DRIVER_TYPE_HARDWARE, Direct3D11::*};
-        let Ok(how) = std::env::var("RUSTYFILES_PDF_END_TEST") else { return };
+        let Ok(how) = std::env::var("NITRO_EXPLORER_PDF_END_TEST") else { return };
         let mut device = None;
         let _ = unsafe {
             D3D11CreateDevice(None, D3D_DRIVER_TYPE_HARDWARE, Default::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut device), None, None)
@@ -341,7 +341,7 @@ mod tests {
     fn ended(how: &str) -> Option<i32> {
         let mut child = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "look::pdf::tests::ending_child", "--nocapture"])
-            .env("RUSTYFILES_PDF_END_TEST", how)
+            .env("NITRO_EXPLORER_PDF_END_TEST", how)
             .spawn()
             .unwrap();
         let until = std::time::Instant::now() + std::time::Duration::from_secs(10);

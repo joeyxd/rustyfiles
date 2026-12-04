@@ -51,7 +51,7 @@ pub fn watch_session() -> bool {
         let (tx, rx) = std::sync::mpsc::channel();
         let worker = std::thread::Builder::new().name("rf-drive-session".into()).spawn(move || unsafe {
             let instance = GetModuleHandleW(None).unwrap_or_default();
-            let class = w!("rustyfiles.DriveSession");
+            let class = w!("nitro-explorer.DriveSession");
             let wc = WNDCLASSW { lpfnWndProc: Some(session_proc), hInstance: instance.into(), lpszClassName: class, ..Default::default() };
             RegisterClassW(&wc);
             let Ok(hwnd) = CreateWindowExW(WS_EX_TOOLWINDOW, class, w!(""), WS_POPUP, 0, 0, 0, 0, None, None, Some(instance.into()), None) else { return };

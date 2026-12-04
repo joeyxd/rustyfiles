@@ -167,9 +167,9 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "set RUSTYFILES_THEMES_MANIFEST to a local bundle catalogue"]
+    #[ignore = "set NITRO_EXPLORER_THEMES_MANIFEST to a local bundle catalogue"]
     fn local_bundle_catalogue() {
-        assert!(Path::new(&std::env::var("RUSTYFILES_THEMES_MANIFEST").unwrap()).is_file());
+        assert!(Path::new(&std::env::var("NITRO_EXPLORER_THEMES_MANIFEST").unwrap()).is_file());
         let list = crate::themes_market::fetch_list().unwrap();
         assert!(!list.themes.is_empty());
         let root = std::env::temp_dir().join(format!("store-test-{}", std::process::id()));

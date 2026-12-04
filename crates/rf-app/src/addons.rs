@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-pub const MANIFEST_URL: &str = "https://raw.githubusercontent.com/gelenmedya/rustyfiles/main/addons.json";
+pub const MANIFEST_URL: &str = "https://raw.githubusercontent.com/joeyxd/rustyfiles/refs/heads/nitro/main/addons.json";
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Manifest {
@@ -189,7 +189,7 @@ fn root_for(base: &Path, own_folder: bool) -> PathBuf {
 
 /// Whether this copy keeps everything in its own data folder (a test copy, the portable copy).
 fn keeps_own_folder() -> bool {
-    std::env::var_os("RUSTYFILES_CONFIG_DIR").is_some_and(|d| !d.is_empty()) || rf_win::portable::data_dir().is_some()
+    std::env::var_os("NITRO_EXPLORER_CONFIG_DIR").is_some_and(|d| !d.is_empty()) || rf_win::portable::data_dir().is_some()
 }
 
 /// Where add-ons were installed up to 1.3.0-beta.1: inside rustyfiles' own folder. What is still there is moved out by
@@ -588,7 +588,7 @@ fn proxy_url(server: &str) -> Option<String> {
 
 /// Reads the list (blocking: call it off the UI thread).
 pub fn fetch_manifest() -> Result<Manifest, String> {
-    let from = std::env::var("RUSTYFILES_ADDONS_MANIFEST").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| MANIFEST_URL.to_string());
+    let from = std::env::var("NITRO_EXPLORER_ADDONS_MANIFEST").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| MANIFEST_URL.to_string());
     serde_json::from_slice(&read_source(&from)?).map_err(|e| e.to_string())
 }
 
@@ -1041,9 +1041,9 @@ mod tests {
     #[test]
     fn a_start_entry_follows_the_add_on_and_leaves_other_shortcuts_alone() {
         use std::path::Path;
-        let ours = |p: &Path| p.starts_with(r"C:\a\rustyfiles-addons");
-        let v1 = Path::new(r"C:\a\rustyfiles-addons\inalterm\0.1.3\inalterm.exe");
-        let v2 = Path::new(r"C:\a\rustyfiles-addons\inalterm\0.1.4\inalterm.exe");
+        let ours = |p: &Path| p.starts_with(r"C:\a\nitro-explorer-addons");
+        let v1 = Path::new(r"C:\a\nitro-explorer-addons\inalterm\0.1.3\inalterm.exe");
+        let v2 = Path::new(r"C:\a\nitro-explorer-addons\inalterm\0.1.4\inalterm.exe");
         let own = Path::new(r"D:\dev\inalterm\target\release\inalterm.exe");
         assert_eq!(super::start_entry_action(None, Some(v1), true, ours), Some(true), "installed, no entry: written");
         assert_eq!(super::start_entry_action(None, Some(v1), false, ours), None, "no desktop shortcut unless asked for");
@@ -1071,8 +1071,8 @@ mod tests {
     #[test]
     fn add_ons_live_beside_the_app_folder_and_a_test_copy_keeps_its_own() {
         use std::path::Path;
-        let base = Path::new(r"C:\Users\u\AppData\Local\rustyfiles");
-        assert_eq!(super::root_for(base, false), Path::new(r"C:\Users\u\AppData\Local\rustyfiles-addons"));
+        let base = Path::new(r"C:\Users\u\AppData\Local\nitro-explorer");
+        assert_eq!(super::root_for(base, false), Path::new(r"C:\Users\u\AppData\Local\nitro-explorer-addons"));
         assert_eq!(super::root_for(base, true), base.join("addons"));
     }
 
@@ -1080,7 +1080,7 @@ mod tests {
     fn add_ons_move_out_whole_and_the_extension_stays() {
         let t = std::env::temp_dir().join(format!("rf-addons-move-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&t);
-        let (old, new) = (t.join("rustyfiles").join("addons"), t.join("rustyfiles-addons"));
+        let (old, new) = (t.join("rustyfiles").join("addons"), t.join("nitro-explorer-addons"));
         let term = old.join("inalterm");
         std::fs::create_dir_all(term.join("0.1.3")).unwrap();
         std::fs::write(term.join("0.1.3").join("inalterm.exe"), b"x").unwrap();
@@ -1114,7 +1114,7 @@ mod tests {
         use std::os::windows::fs::OpenOptionsExt;
         let t = std::env::temp_dir().join(format!("rf-addons-busy-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&t);
-        let (old, new) = (t.join("rustyfiles").join("addons"), t.join("rustyfiles-addons"));
+        let (old, new) = (t.join("rustyfiles").join("addons"), t.join("nitro-explorer-addons"));
         let a = old.join("hypertask");
         std::fs::create_dir_all(a.join("2.0.0")).unwrap();
         std::fs::write(a.join("2.0.0").join("hypertask.exe"), b"x").unwrap();
@@ -1424,7 +1424,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
         // SAFETY of the env change: this test is the only one that reads RUSTYFILES_CONFIG_DIR in this module's tests
-        unsafe { std::env::set_var("RUSTYFILES_CONFIG_DIR", tmp.join("cfg")) };
+        unsafe { std::env::set_var("NITRO_EXPLORER_CONFIG_DIR", tmp.join("cfg")) };
         // a zip with the program in it
         let src = tmp.join("src");
         std::fs::create_dir_all(&src).unwrap();
@@ -1450,7 +1450,7 @@ mod tests {
         assert!(installed("demo").is_none());
         // Share the isolated settings folder so two tests never race to set the environment.
         try_hyperdrive_package(&tmp);
-        unsafe { std::env::remove_var("RUSTYFILES_CONFIG_DIR") };
+        unsafe { std::env::remove_var("NITRO_EXPLORER_CONFIG_DIR") };
         let _ = std::fs::remove_dir_all(&tmp);
     }
 

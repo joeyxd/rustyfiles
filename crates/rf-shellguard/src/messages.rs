@@ -13,15 +13,15 @@ pub enum Lang {
     En,
 }
 
-pub const TITLE: &str = "rustyfiles";
+pub const TITLE: &str = "Nitro Explorer";
 
 pub fn body(m: Message, lang: Lang) -> String {
     let value = match lang {
         Lang::En => format!(
-            "rustyfiles could not remove its Shell setting, so the next sign-in would start it again. To switch it off, open a command prompt and run:\n\n{REPAIR_LINE}\n\nthen sign out."
+            "Nitro Explorer could not remove its Shell setting, so the next sign-in would start it again. To switch it off, open a command prompt and run:\n\n{REPAIR_LINE}\n\nthen sign out."
         ),
         Lang::Tr => format!(
-            "rustyfiles Kabuk ayarını kaldıramadı; bir sonraki oturum açışta yeniden başlatılır. Kapatmak için bir komut istemi açıp şunu çalıştırın:\n\n{REPAIR_LINE}\n\nSonra oturumu kapatın."
+            "Nitro Explorer Kabuk ayarını kaldıramadı; bir sonraki oturum açışta yeniden başlatılır. Kapatmak için bir komut istemi açıp şunu çalıştırın:\n\n{REPAIR_LINE}\n\nSonra oturumu kapatın."
         ),
     };
     let explorer = match lang {

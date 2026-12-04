@@ -46,8 +46,8 @@ use super::layout::{DockEdge, Rect};
 
 const MA_NOACTIVATE: isize = 3;
 
-const CLASS_LAYERED: PCWSTR = w!("rustyfiles.DockBackdropLayered");
-const CLASS_GLASS: PCWSTR = w!("rustyfiles.DockBackdropGlass");
+const CLASS_LAYERED: PCWSTR = w!("nitro-explorer.DockBackdropLayered");
+const CLASS_GLASS: PCWSTR = w!("nitro-explorer.DockBackdropGlass");
 
 /// Visual style of the backdrop behind the Dock when a window is maximised.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

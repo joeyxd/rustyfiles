@@ -130,7 +130,7 @@ impl SettingsExt for Settings {
         // the card's busy-then-CPU move of Auto is the window layer's policy, and it is off until asked; a chosen Gpu or Cpu is applied now
         // (the interface moves within half a second), an explicit RUSTYFILES_RENDERER wins (debugging)
         gpui_platform_windows::hybrid::set_auto_policy(true);
-        if std::env::var_os("RUSTYFILES_RENDERER").is_none() {
+        if std::env::var_os("NITRO_EXPLORER_RENDERER").is_none() {
             gpui_platform_windows::hybrid::set_mode(renderer_mode(self.renderer, crate::background::DOCK_PROCESS.load(Ordering::Relaxed)));
         }
         // HyperGlass is the graphics card's: with the CPU renderer chosen the Glass backdrop shows as Acrylic (`rf_settings::glass_gpu`)
@@ -162,7 +162,7 @@ pub(crate) fn renderer_mode(pref: RendererPref, dock: bool) -> gpui_platform_win
 
 /// What `RUSTYFILES_RENDERER` (`auto`, `gpu`, `cpu`: a try or a debugging run) says, if it is set to one of them.
 fn env_renderer_pref() -> Option<RendererPref> {
-    match std::env::var("RUSTYFILES_RENDERER").ok()?.trim().to_ascii_lowercase().as_str() {
+    match std::env::var("NITRO_EXPLORER_RENDERER").ok()?.trim().to_ascii_lowercase().as_str() {
         "auto" => Some(RendererPref::Auto),
         "gpu" => Some(RendererPref::Gpu),
         "cpu" => Some(RendererPref::Cpu),
@@ -1307,17 +1307,17 @@ fn sync_name_index(on: bool, excluded: &[String], hard_drives: bool, drives: &[S
         std::thread::sleep(std::time::Duration::from_secs(delay));
         // extra instances (tests, the speed test's) leave it to the main one
         // (RUSTYFILES_INDEX=1 indexes there too, for testing)
-        let extra = (std::env::var_os("RUSTYFILES_MULTI_INSTANCE").is_some() || std::env::var_os("RUSTYFILES_INSTANCE").is_some()) && std::env::var_os("RUSTYFILES_INDEX").is_none();
-        if STATE.load(Ordering::Relaxed) != 2 || std::env::var_os("RUSTYFILES_NO_INDEX").is_some() || extra {
+        let extra = (std::env::var_os("NITRO_EXPLORER_MULTI_INSTANCE").is_some() || std::env::var_os("NITRO_EXPLORER_INSTANCE").is_some()) && std::env::var_os("NITRO_EXPLORER_INDEX").is_none();
+        if STATE.load(Ordering::Relaxed) != 2 || std::env::var_os("NITRO_EXPLORER_NO_INDEX").is_some() || extra {
             return;
         }
         // a copy with its own settings folder (tests, portable) keeps its index there too
-        let dir = match std::env::var_os("RUSTYFILES_CONFIG_DIR").map(std::path::PathBuf::from).or_else(rf_win::portable::data_dir) {
+        let dir = match std::env::var_os("NITRO_EXPLORER_CONFIG_DIR").map(std::path::PathBuf::from).or_else(rf_win::portable::data_dir) {
             Some(cfg) => cfg.join("index"),
-            None => std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, std::path::PathBuf::from).join("rustyfiles").join("index"),
+            None => std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, std::path::PathBuf::from).join("nitro-explorer").join("index"),
         };
         // RUSTYFILES_INDEX_ROOTS="E:\;F:\" picks the roots (testing)
-        let roots = match std::env::var("RUSTYFILES_INDEX_ROOTS") {
+        let roots = match std::env::var("NITRO_EXPLORER_INDEX_ROOTS") {
             Ok(v) => v.split(';').filter(|s| !s.is_empty()).map(std::path::PathBuf::from).collect(),
             // the drives picked one by one (empty: the automatic set — every local fixed
             // NTFS/ReFS drive, plus hard drives per the setting; network drives only when

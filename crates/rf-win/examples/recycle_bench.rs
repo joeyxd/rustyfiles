@@ -74,7 +74,7 @@ fn main() {
     println!("Windows' engine: {n} files in {shell_s:.2} s ({ok:?}), folder gone: {}", !a.exists());
 
     // rustyfiles: the folder renamed into the bin
-    let b = root.join("rustyfiles-way");
+    let b = root.join("nitro-explorer-way");
     make(&b, n);
     let tracker = Arc::new(rf_win::fileops::Tracker::new(Box::new(|_, _, _| {}), Arc::new(AtomicBool::new(false))));
     let t = Instant::now();

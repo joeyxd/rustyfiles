@@ -51,7 +51,7 @@ fn remembered() -> Option<u32> {
 /// the card, as before 0.8.6.
 pub fn before_app(main_window: bool) {
     // (`RUSTYFILES_FAST_START=1|0` decides when set: the speed tests and the screen checks pin it either way)
-    let asked = match std::env::var("RUSTYFILES_FAST_START").ok().as_deref().map(str::trim) {
+    let asked = match std::env::var("NITRO_EXPLORER_FAST_START").ok().as_deref().map(str::trim) {
         Some("1") => true,
         Some("0") => false,
         _ => main_window && wanted(remembered()),

@@ -438,7 +438,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
 
 /// Automated UI tests set this: a test must never make a sound.
 fn muted_for_tests() -> bool {
-    std::env::var_os("RUSTYFILES_MUTE").is_some()
+    std::env::var_os("NITRO_EXPLORER_MUTE").is_some()
 }
 
 /// The volume (0..1, as f32 bits) and mute the look window asked for: kept here so a file that is still opening gets
@@ -803,7 +803,7 @@ fn ensure_host_window(kind: HostKind) -> Option<HWND> {
         }
         unsafe {
             let inst = GetModuleHandleW(None).ok()?;
-            let class = w!("rustyfiles-preview-host");
+            let class = w!("nitro-explorer-preview-host");
             // CS_DBLCLKS: the picture's double click arrives as one (see WM_LBUTTONDBLCLK)
             let wc = WNDCLASSW {
                 style: windows::Win32::UI::WindowsAndMessaging::CS_DBLCLKS,
@@ -1460,7 +1460,7 @@ mod mf_tests {
         // Create a real owner window on this thread (simulating the UI thread)
         let owner_hwnd = unsafe {
             let inst = GetModuleHandleW(None).unwrap();
-            let class = w!("rustyfiles-preview-test-owner");
+            let class = w!("nitro-explorer-preview-test-owner");
             let wc = WNDCLASSW { lpfnWndProc: Some(test_wndproc), hInstance: inst.into(), lpszClassName: class, ..Default::default() };
             RegisterClassW(&wc);
             CreateWindowExW(WINDOW_EX_STYLE(0), class, w!(""), WS_OVERLAPPEDWINDOW, 40, 40, 400, 300, None, None, Some(inst.into()), None).unwrap()
@@ -1574,7 +1574,7 @@ mod mf_tests {
         }
         let owner_hwnd = unsafe {
             let inst = GetModuleHandleW(None).unwrap();
-            let class = w!("rustyfiles-preview-minimize-test-owner");
+            let class = w!("nitro-explorer-preview-minimize-test-owner");
             let wc = WNDCLASSW { lpfnWndProc: Some(owner_wndproc), hInstance: inst.into(), lpszClassName: class, ..Default::default() };
             RegisterClassW(&wc);
             CreateWindowExW(

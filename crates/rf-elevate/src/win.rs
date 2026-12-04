@@ -200,7 +200,7 @@ fn other_tasks_left() -> bool {
     (1..=n).any(|i| {
         unsafe { tasks.get_Item(&VARIANT::from(i)) }
             .and_then(|t| unsafe { t.Name() })
-            .is_ok_and(|name| name.to_string().starts_with("rustyfiles helper "))
+            .is_ok_and(|name| name.to_string().starts_with("nitro-explorer helper "))
     })
 }
 
@@ -586,7 +586,7 @@ fn confirm_shortcut_change(path: &Path, old_target: &str, old_args: &str, target
     let line = |t: &str, a: &str| if a.is_empty() { t.to_string() } else { format!("{t} {a}") };
     let (title, text) = if russian {
         (
-            "rustyfiles — помощник администратора",
+            "Nitro Explorer — помощник администратора",
             format!(
                 "Программа хочет изменить общий для всех пользователей ярлык \"{name}\".\n\nСейчас он запускает:\n{}\n\nТеперь будет запускать:\n{}\nРабочая папка: {dir}\n\nЭто изменение сделали вы? Если не уверены, нажмите «Нет».",
                 line(old_target, old_args),
@@ -595,7 +595,7 @@ fn confirm_shortcut_change(path: &Path, old_target: &str, old_args: &str, target
         )
     } else if turkish {
         (
-            "rustyfiles yönetici yardımcısı",
+            "Nitro Explorer yönetici yardımcısı",
             format!(
                 "Tüm kullanıcıların kısayolu \"{name}\" değiştirilmek isteniyor.\n\nŞimdi başlattığı:\n{}\n\nBundan sonra başlatacağı:\n{}\nÇalışma klasörü: {dir}\n\nBu değişikliği siz mi yaptınız? Emin değilseniz Hayır'a basın.",
                 line(old_target, old_args),
@@ -604,7 +604,7 @@ fn confirm_shortcut_change(path: &Path, old_target: &str, old_args: &str, target
         )
     } else {
         (
-            "rustyfiles administrator helper",
+            "Nitro Explorer administrator helper",
             format!(
                 "A program wants to change the shortcut \"{name}\", which all users share.\n\nIt starts now:\n{}\n\nIt would start from now on:\n{}\nStart in: {dir}\n\nDid you make this change? If you are not sure, choose No.",
                 line(old_target, old_args),
@@ -650,17 +650,17 @@ fn confirm_shared_delete(names: &[String]) -> bool {
     }
     let (title, text) = if russian {
         (
-            "rustyfiles — помощник администратора",
+            "Nitro Explorer — помощник администратора",
             format!("Эти объекты с общего рабочего стола всех учётных записей будут удалены у всех и навсегда:\n{list}\n\nВы это запрашивали? Если не уверены, нажмите «Нет»."),
         )
     } else if turkish {
         (
-            "rustyfiles yönetici yardımcısı",
+            "Nitro Explorer yönetici yardımcısı",
             format!("Bütün hesapların masaüstündeki şu öğeler herkes için kalıcı olarak silinecek:\n{list}\n\nBunu siz mi istediniz? Emin değilseniz Hayır'a basın."),
         )
     } else {
         (
-            "rustyfiles administrator helper",
+            "Nitro Explorer administrator helper",
             format!("These items of the desktop every account shares will be deleted for everyone, for good:\n{list}\n\nDid you ask for this? If you are not sure, choose No."),
         )
     };
@@ -824,12 +824,12 @@ fn confirm_usb(stop: Option<char>, what: &str) -> bool {
     };
     let lang = unsafe { GetUserDefaultUILanguage() } & 0x3FF;
     let (title, text) = match (lang, stop) {
-        (0x19, Some(l)) => ("rustyfiles — помощник администратора", format!("Принудительно остановить USB-диск {l}:?\n\nФайлы, которые сейчас записываются на него, могут быть потеряны. Если вы этого не просили, нажмите «Нет».")),
-        (0x19, None) => ("rustyfiles — помощник администратора", format!("Снова включить это USB-устройство?\n\n  {what}\n\nЕсли вы этого не просили, нажмите «Нет».")),
-        (0x1F, Some(l)) => ("rustyfiles yönetici yardımcısı", format!("{l}: USB sürücüsü zorla durdurulsun mu?\n\nŞu anda ona yazılan dosyalar kaybolabilir. Bunu siz istemediyseniz Hayır'ı seçin.")),
-        (0x1F, None) => ("rustyfiles yönetici yardımcısı", format!("Bu USB aygıtı yeniden açılsın mı?\n\n  {what}\n\nBunu siz istemediyseniz Hayır'ı seçin.")),
-        (_, Some(l)) => ("rustyfiles administrator helper", format!("Force-stop the USB drive {l}:?\n\nFiles being written to it now can be lost. If you did not ask for this, choose No.")),
-        (_, None) => ("rustyfiles administrator helper", format!("Turn this USB device back on?\n\n  {what}\n\nIf you did not ask for this, choose No.")),
+        (0x19, Some(l)) => ("Nitro Explorer — помощник администратора", format!("Принудительно остановить USB-диск {l}:?\n\nФайлы, которые сейчас записываются на него, могут быть потеряны. Если вы этого не просили, нажмите «Нет».")),
+        (0x19, None) => ("Nitro Explorer — помощник администратора", format!("Снова включить это USB-устройство?\n\n  {what}\n\nЕсли вы этого не просили, нажмите «Нет».")),
+        (0x1F, Some(l)) => ("Nitro Explorer yönetici yardımcısı", format!("{l}: USB sürücüsü zorla durdurulsun mu?\n\nŞu anda ona yazılan dosyalar kaybolabilir. Bunu siz istemediyseniz Hayır'ı seçin.")),
+        (0x1F, None) => ("Nitro Explorer yönetici yardımcısı", format!("Bu USB aygıtı yeniden açılsın mı?\n\n  {what}\n\nBunu siz istemediyseniz Hayır'ı seçin.")),
+        (_, Some(l)) => ("Nitro Explorer administrator helper", format!("Force-stop the USB drive {l}:?\n\nFiles being written to it now can be lost. If you did not ask for this, choose No.")),
+        (_, None) => ("Nitro Explorer administrator helper", format!("Turn this USB device back on?\n\n  {what}\n\nIf you did not ask for this, choose No.")),
     };
     let answer = unsafe {
         MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(title), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_TOPMOST | MB_SETFOREGROUND | MB_SYSTEMMODAL)

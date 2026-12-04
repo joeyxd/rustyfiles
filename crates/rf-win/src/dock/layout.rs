@@ -132,7 +132,7 @@ pub const LEFT_CENTRE_SPACE: f32 = MIN_GAP + MIDDLE_RESERVE;
 pub fn shadow_on() -> bool {
     use std::sync::OnceLock;
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("RUSTYFILES_DOCK_SHADOW").is_ok_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var("NITRO_EXPLORER_DOCK_SHADOW").is_ok_and(|v| v == "1"))
 }
 
 /// Logical px to device px.

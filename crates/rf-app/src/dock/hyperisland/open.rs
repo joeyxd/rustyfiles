@@ -58,7 +58,7 @@ fn select(path: &Path) {
         path = dir.join(&*entry.name);
     }
     let message = format!("{}{}", crate::workspace::SELECT_PREFIX, path.display());
-    if std::env::var_os("RUSTYFILES_MULTI_INSTANCE").is_none()
+    if std::env::var_os("NITRO_EXPLORER_MULTI_INSTANCE").is_none()
         && rf_win::single_instance::send_to(&rf_win::single_instance::instance_name(), &message)
     {
         return;
@@ -71,7 +71,7 @@ fn select(path: &Path) {
 // The Dock lives in a separate process. On a cold start pass the path privately to
 // the selection branch, never as a command-line argument that could reach Explorer.
 pub(crate) const SELECT_ARG: &str = "--island-select";
-pub(crate) const SELECT_ENV: &str = "RUSTYFILES_ISLAND_SELECT";
+pub(crate) const SELECT_ENV: &str = "NITRO_EXPLORER_ISLAND_SELECT";
 
 fn selection_command(exe: &Path, path: &Path) -> Command {
     let mut cmd = Command::new(exe);
@@ -100,7 +100,7 @@ mod tests {
 
     #[test]
     fn a_cold_start_keeps_the_item_off_the_command_line() {
-        let exe = Path::new(r"C:\app\rustyfiles.exe");
+        let exe = Path::new(r"C:\app\nitro-explorer.exe");
         let file = Path::new(r"C:\clips\A & B, test.exe");
         let cmd = selection_command(exe, file);
         assert_eq!(cmd.get_program(), exe.as_os_str());

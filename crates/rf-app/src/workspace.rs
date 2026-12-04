@@ -1143,7 +1143,7 @@ pub(crate) fn save_closed_placement(id: WindowId, cx: &mut App) {
 /// pins or the language change; test runs (several instances) leave the user's list alone.
 fn update_jump_list(places: &crate::places::Places) {
     static LAST: std::sync::Mutex<Option<(Vec<(String, PathBuf)>, Vec<(String, PathBuf)>, [&'static str; 4])>> = std::sync::Mutex::new(None);
-    if !places.loaded || !places.extras_loaded || std::env::var_os("RUSTYFILES_MULTI_INSTANCE").is_some() || std::env::var_os("RUSTYFILES_INSTANCE").is_some() {
+    if !places.loaded || !places.extras_loaded || std::env::var_os("NITRO_EXPLORER_MULTI_INSTANCE").is_some() || std::env::var_os("NITRO_EXPLORER_INSTANCE").is_some() {
         return;
     }
     // as the sidebar shows them: a built in title in the UI language and a folder name as it is
@@ -1526,7 +1526,7 @@ pub const SELECT_TAB_PREFIX: &str = "\u{1}select-tab:";
 
 /// A second launch on a shell folder (a phone, Network…) reaches the running window as this
 /// prefix plus the folder's parsing name (and, in a saved session, a tab and its name).
-pub const SHELL_PREFIX: &str = "rustyfiles-shell:";
+pub const SHELL_PREFIX: &str = "nitro-explorer-shell:";
 
 /// How a tab is kept in the saved session: a folder's path, a search's folder, the Recycle Bin,
 /// Downloads, Settings and shell folders (a phone…) by name; other places come back as Home ("").
@@ -1539,9 +1539,9 @@ fn session_text(loc: &Location) -> String {
         Location::Path(p) => rf_core::history::redact_credentials(&p.to_string_lossy()),
         Location::Search { root, .. } => root.to_string_lossy().into_owned(),
         Location::RecycleBin => "shell:RecycleBinFolder".into(),
-        Location::Downloads => "rustyfiles:downloads".into(),
+        Location::Downloads => "nitro-explorer:downloads".into(),
         // (a Settings tab came back as Home after a restart, Discord 2026-12-20)
-        Location::Settings => "rustyfiles:settings".into(),
+        Location::Settings => "nitro-explorer:settings".into(),
         Location::Shell { parsing, name } => format!("{SHELL_PREFIX}{parsing}\t{name}"),
         _ => String::new(),
     }
@@ -3178,7 +3178,7 @@ impl Workspace {
         pk.filter_ix.set(ix);
         let patterns = pk.patterns();
         // Save: the name's extension follows the chosen type, as in Windows' own dialog (issue 424)
-        if pk.req.mode == rustyfiles_dialog::proto::Mode::Save {
+        if pk.req.mode == nitro_explorer_dialog::proto::Mode::Save {
             let typed = pk.name.read(cx).value().to_string();
             if let Some(name) = crate::picker::renamed_for_type(&typed, &before, &patterns) {
                 pk.name.update(cx, |st, cx| st.set_value(name, window, cx));
@@ -4820,7 +4820,7 @@ impl Workspace {
         }
         let (mode, return_to_name) = match self.picker() {
             Some(s) => {
-                use rustyfiles_dialog::proto::Mode;
+                use nitro_explorer_dialog::proto::Mode;
                 let m = match s.req.mode {
                     Mode::Open => JumpMode::PickerOpen,
                     Mode::Save => JumpMode::PickerSave,
@@ -4856,7 +4856,7 @@ impl Workspace {
             this.quick_jump = None;
             this._quick_jump_sub = None;
             let to_name = std::mem::take(&mut this.quick_jump_return_to_name);
-            let is_save_picker = this.picker().is_some_and(|s| s.req.mode == rustyfiles_dialog::proto::Mode::Save);
+            let is_save_picker = this.picker().is_some_and(|s| s.req.mode == nitro_explorer_dialog::proto::Mode::Save);
             let restore_focus = |this: &mut Self, window: &mut Window, cx: &mut Context<Self>, prefer_name: bool| {
                 if prefer_name && let Some(s) = this.picker() {
                     s.name.update(cx, |st, cx| st.focus(window, cx));
@@ -8491,7 +8491,7 @@ impl Workspace {
                     .map(|d| d.label.trim().to_string())
                     .filter(|l| !l.is_empty())
                     .unwrap_or_else(|| {
-                        if std::env::var_os("RUSTYFILES_EJECT_FAKE").is_some() {
+                        if std::env::var_os("NITRO_EXPLORER_EJECT_FAKE").is_some() {
                             "DENEME".to_string()
                         } else {
                             crate::i18n::t("USB Sürücü").to_string()
@@ -11084,7 +11084,7 @@ fn drop_with_keys(sources: Vec<PathBuf>, dest: PathBuf, ctrl: bool, shift: bool,
 /// (issue 2705) and only swept a day later. The transfer is their last use once every item has arrived. Anything mixed or
 /// elsewhere returns None so a folder the user owns is never removed.
 fn staged_drop_dir(sources: &[PathBuf], temp: &Path) -> Option<PathBuf> {
-    let root = temp.join("rustyfiles-drop");
+    let root = temp.join("nitro-explorer-drop");
     let mut dir: Option<PathBuf> = None;
     for source in sources {
         let rest = source.strip_prefix(&root).ok()?;
@@ -11106,7 +11106,7 @@ fn staged_drop_dir(sources: &[PathBuf], temp: &Path) -> Option<PathBuf> {
 
 /// The folder under TEMP where drops from archivers are kept (see [`hold_archiver_drop`]).
 fn drops_dir(temp: &Path) -> PathBuf {
-    temp.join("rustyfiles-drops")
+    temp.join("nitro-explorer-drops")
 }
 
 /// Removes the drops kept more than a day ago: what a transfer that never finished left there (at every start and before a new
@@ -11276,7 +11276,7 @@ mod archiver_drop_tests {
         std::fs::write(seven.join("doc.txt"), b"inside the archive").unwrap();
         std::fs::write(seven.join("folder").join("deep.txt"), b"deeper").unwrap();
         let (held, here) = hold_archiver_drop(vec![seven.join("doc.txt"), seven.join("folder")], &temp);
-        assert!(held.iter().all(|p| p.starts_with(temp.join("rustyfiles-drops"))), "{held:?}");
+        assert!(held.iter().all(|p| p.starts_with(temp.join("nitro-explorer-drops"))), "{held:?}");
         let here = here.expect("kept in a folder of its own");
         assert!(held.iter().all(|p| p.starts_with(&here)), "the folder to clean up holds them all");
         // the archiver deletes its folder when the drop returns: what the transfer will read is still there
@@ -11297,12 +11297,12 @@ mod archiver_drop_tests {
     #[test]
     fn one_staging_folder_is_recognised_and_mixed_sources_are_left_alone() {
         let temp = std::env::temp_dir().join(format!("rfstaged{}", std::process::id()));
-        let here = temp.join("rustyfiles-drop").join("123-456-0");
+        let here = temp.join("nitro-explorer-drop").join("123-456-0");
         let sources = vec![here.join("a.txt"), here.join("folder").join("b.txt")];
         assert_eq!(super::staged_drop_dir(&sources, &temp), Some(here.clone()));
         assert_eq!(super::staged_drop_dir(&[here.join("a.txt"), temp.join("mine.txt")], &temp), None);
         assert_eq!(super::staged_drop_dir(&[here.clone()], &temp), None);
-        assert_eq!(super::staged_drop_dir(&[temp.join("rustyfiles-drop").join("..").join("mine.txt")], &temp), None);
+        assert_eq!(super::staged_drop_dir(&[temp.join("nitro-explorer-drop").join("..").join("mine.txt")], &temp), None);
     }
 
     /// A drop kept more than a day ago goes at the next sweep (every start); today's stays.
@@ -12826,7 +12826,7 @@ impl Render for Workspace {
                                         return;
                                     }
                                     let Some(s) = this.picker() else { return };
-                                    use rustyfiles_dialog::proto::Mode;
+                                    use nitro_explorer_dialog::proto::Mode;
                                     match (k.key.as_str(), s.req.mode) {
                                         ("s", Mode::Save | Mode::Folder) | ("o", Mode::Open | Mode::Folder) => {
                                             cx.stop_propagation();
@@ -13943,7 +13943,7 @@ mod pinned_tab_tests {
 /// stable across dual-pane switches instead of reverting to the focused pane's folder title (issue #4851).
 fn window_title_for(custom_name: Option<&str>, active_folder_title: &str) -> String {
     let label = custom_name.map(str::trim).filter(|n| !n.is_empty()).unwrap_or(active_folder_title);
-    format!("{label} - rustyfiles")
+    format!("{label} - Nitro Explorer")
 }
 
 #[cfg(test)]
@@ -13965,11 +13965,11 @@ mod named_session_tests {
 
     #[test]
     fn window_title_keeps_custom_tab_name_across_dual_pane_switches() {
-        assert_eq!(window_title_for(Some("test1"), "Downloads"), "test1 - rustyfiles");
-        assert_eq!(window_title_for(Some("test1"), "Documents"), "test1 - rustyfiles");
-        assert_eq!(window_title_for(Some("  test1  "), "Documents"), "test1 - rustyfiles");
-        assert_eq!(window_title_for(None, "Downloads"), "Downloads - rustyfiles");
-        assert_eq!(window_title_for(Some("   "), "Downloads"), "Downloads - rustyfiles");
+        assert_eq!(window_title_for(Some("test1"), "Downloads"), "test1 - Nitro Explorer");
+        assert_eq!(window_title_for(Some("test1"), "Documents"), "test1 - Nitro Explorer");
+        assert_eq!(window_title_for(Some("  test1  "), "Documents"), "test1 - Nitro Explorer");
+        assert_eq!(window_title_for(None, "Downloads"), "Downloads - Nitro Explorer");
+        assert_eq!(window_title_for(Some("   "), "Downloads"), "Downloads - Nitro Explorer");
     }
 
     #[test]

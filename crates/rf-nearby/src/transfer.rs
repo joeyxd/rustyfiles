@@ -95,7 +95,7 @@ pub async fn connect(inner: &Inner, addrs: &[SocketAddr], peer_id: &str) -> anyh
     let mut last = anyhow!("the device has announced no address this computer can reach");
     for addr in &addrs {
         let attempt = async {
-            let connecting = inner.endpoint.connect_with(inner.client.clone(), *addr, "rustyfiles")?;
+            let connecting = inner.endpoint.connect_with(inner.client.clone(), *addr, "nitro-explorer")?;
             anyhow::Ok(connecting.await?)
         };
         match tokio::time::timeout(CONNECT, attempt).await {

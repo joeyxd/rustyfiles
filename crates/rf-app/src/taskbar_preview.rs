@@ -40,7 +40,7 @@ pub fn open(cx: &mut App) {
         ..rf_ui::title_bar::window_options()
     };
     let r = rf_ui::root::open(opts, cx, |window, cx| {
-        window.set_window_title("rustyfiles bar (preview)");
+        window.set_window_title("Nitro Explorer bar (preview)");
         let own = crate::look::window::hwnd_of(window);
         cx.new(|cx| {
             let (tx, mut rx) = futures::channel::mpsc::unbounded::<()>();

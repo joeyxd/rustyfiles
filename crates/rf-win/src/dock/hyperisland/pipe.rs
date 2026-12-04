@@ -86,7 +86,7 @@ pub fn serve(post: impl FnMut(Request) + Send + 'static) -> Option<Server> {
         if !matches!(stopped.try_recv(), Err(oneshot::error::TryRecvError::Empty)) {
             return;
         }
-        let name = format!(r"\\.\pipe\rustyfiles-hyperisland-{}", crate::single_instance::session_id());
+        let name = format!(r"\\.\pipe\nitro-explorer-hyperisland-{}", crate::single_instance::session_id());
         if let Err(e) = run(&name, stopped, post) {
             log::warn!("hyperisland: could not serve add-on notices: {e}");
         }
@@ -177,7 +177,7 @@ mod tests {
 
     #[test]
     fn a_silent_client_does_not_hold_the_other_instances() {
-        let name = format!(r"\\.\pipe\rustyfiles-hyperisland-test-{}", std::process::id());
+        let name = format!(r"\\.\pipe\nitro-explorer-hyperisland-test-{}", std::process::id());
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         runtime.block_on(async {
             let mut busy = false;

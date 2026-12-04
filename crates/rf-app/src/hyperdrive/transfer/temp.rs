@@ -24,7 +24,7 @@ fn primary() -> Option<PathBuf> {
 }
 
 fn fallback() -> PathBuf {
-    std::env::temp_dir().join("rustyfiles-cloud")
+    std::env::temp_dir().join("nitro-explorer-cloud")
 }
 
 fn directory(path: &Path) -> bool {

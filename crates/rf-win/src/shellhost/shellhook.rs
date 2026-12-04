@@ -234,7 +234,7 @@ fn run(tx: Sender<u16>, ready: Sender<Result<isize, String>>) {
                 return;
             }
         };
-        let class = w!("RustyfilesShellHook");
+        let class = w!("NitroExplorerShellHook");
         let wc = WNDCLASSEXW { cbSize: size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(wndproc), hInstance: hinst.into(), lpszClassName: class, ..Default::default() };
         RegisterClassExW(&wc);
         let state = Box::into_raw(Box::new(State { since: Instant::now(), explorer_expected: explorer_expected(crate::shell_switch::current().as_deref()), tx, message: shell_hook_message(), hinst: hinst.into(), taskman: None, taskman_warned: false }));
@@ -455,7 +455,7 @@ mod taskman_tests {
     fn the_task_manager_window_is_left_to_an_explorer_that_is_on_its_way() {
         assert!(explorer_expected(None), "the machine's default shell");
         assert!(explorer_expected(Some(r"C:\Windows\Explorer.exe")));
-        assert!(!explorer_expected(Some(r#""C:\Apps\rustyfiles\rustyfiles-shellguard.exe""#)));
+        assert!(!explorer_expected(Some(r#""C:\Apps\nitro-explorer\nitro-explorer-shellguard.exe""#)));
 
         assert!(waits_for_explorer(true, Duration::ZERO));
         assert!(waits_for_explorer(true, Duration::from_secs(46)), "a slow sign-in");

@@ -53,16 +53,16 @@ pub fn register_app(exe: &str, classes_root: &str) -> anyhow::Result<()> {
     base.create(format!(r"{PROGID}\shell\open\command"))?.set_string("", format!("\"{exe}\" \"%1\""))?;
     // the name and icon "Open with" / Default apps show for this handler
     let app = base.create(format!(r"{PROGID}\Application"))?;
-    app.set_string("ApplicationName", "rustyfiles")?;
+    app.set_string("ApplicationName", "Nitro Explorer")?;
     app.set_string("ApplicationIcon", format!("\"{exe}\",0"))?;
-    app.set_string("ApplicationCompany", "rustyfiles")?;
+    app.set_string("ApplicationCompany", "Nitro Explorer")?;
     for e in ARCHIVE_EXTS {
         base.create(format!(r"{e}\OpenWithProgids"))?.set_string(PROGID, "")?;
     }
     let root = software_root(classes_root);
-    let caps_path = format!(r"{root}\rustyfiles\Capabilities");
+    let caps_path = format!(r"{root}\nitro-explorer\Capabilities");
     let caps = CURRENT_USER.create(&caps_path)?;
-    caps.set_string("ApplicationName", "rustyfiles")?;
+    caps.set_string("ApplicationName", "Nitro Explorer")?;
     caps.set_string("ApplicationDescription", crate::tr::tr("Hızlı dosya yöneticisi"))?;
     let fa = caps.create("FileAssociations")?;
     for e in ARCHIVE_EXTS {
@@ -89,7 +89,7 @@ fn app_registered(exe: &str, classes_root: &str) -> bool {
         && CURRENT_USER.open(format!(r"{classes_root}\{PROGID}")).and_then(|k| k.get_string("")).is_ok_and(|d| d == type_name())
         // written before a type was added to `ARCHIVE_EXTS`: written again
         && CURRENT_USER
-            .open(format!(r"{}\rustyfiles\Capabilities\FileAssociations", software_root(classes_root)))
+            .open(format!(r"{}\nitro-explorer\Capabilities\FileAssociations", software_root(classes_root)))
             .is_ok_and(|k| ARCHIVE_EXTS.iter().all(|e| k.get_string(e).is_ok_and(|p| p == PROGID)))
 }
 
@@ -138,7 +138,7 @@ fn other_handler_of(classes_root: &str, class: &str) -> Option<OtherHandler> {
         .filter(|v| !v.trim().is_empty())
         .unwrap_or_else(|| "open".into());
     let command = verb_command(classes_root, &format!(r"{class}\shell\{verb}"))?;
-    if command.to_lowercase().contains("rustyfiles") {
+    if command.to_lowercase().contains("nitro-explorer") {
         return None;
     }
     let program = program_of(&command);
@@ -186,7 +186,7 @@ pub fn registered_exe(classes_root: &str) -> Option<std::path::PathBuf> {
         Some(rest) => rest.split('"').next()?,
         None => v.split(' ').next()?,
     };
-    exe.to_lowercase().contains("rustyfiles").then(|| exe.into())
+    exe.to_lowercase().contains("nitro-explorer").then(|| exe.into())
 }
 
 /// While we are the default, a registered exe that no longer exists (moved, rebuilt elsewhere,
@@ -203,7 +203,7 @@ pub fn heal(current: &str, classes_root: &str) -> bool {
     match registered_exe(classes_root) {
         Some(old) if !old.exists() => enable(current, classes_root).is_ok(),
         Some(_) => false,
-        None if verb_command(classes_root, r"Folder\shell\explore").is_some_and(|c| c.to_lowercase().contains("rustyfiles")) => {
+        None if verb_command(classes_root, r"Folder\shell\explore").is_some_and(|c| c.to_lowercase().contains("nitro-explorer")) => {
             enable(current, classes_root).is_ok()
         }
         None => false,
@@ -253,7 +253,7 @@ pub fn is_shell_place(arg: &str) -> bool {
 /// argument we hand to it can come straight back (a server root like `\\nas`, a folder that
 /// looked like a file). Forwards are remembered for a few seconds to break such a loop.
 fn forward_log() -> std::path::PathBuf {
-    std::env::temp_dir().join("rustyfiles-forward.txt")
+    std::env::temp_dir().join("nitro-explorer-forward.txt")
 }
 
 fn now_ms() -> u128 {
@@ -290,7 +290,7 @@ mod tests {
     /// Issue (Discord, 2026-11-29): another file manager's `Directory\shell\open` is seen, taken over with a backup, and given back.
     #[test]
     fn another_programs_folder_handler_is_seen_taken_over_and_given_back() {
-        let root = format!(r"Software\rustyfiles-test-handler-{}\Classes", std::process::id());
+        let root = format!(r"Software\nitro-explorer-test-handler-{}\Classes", std::process::id());
         let base = CURRENT_USER.create(&root).unwrap();
         assert_eq!(other_folder_handler(&root), None, "nothing there");
         base.create(r"Directory\shell").unwrap().set_string("", "open").unwrap();
@@ -301,9 +301,9 @@ mod tests {
         base.create(r"Directory\shell\open\command").unwrap().set_string("", &theirs).unwrap();
         let h = other_folder_handler(&root).unwrap();
         assert_eq!(h.program, Some(exe.clone()));
-        take_over_folders(r"C:\x\rustyfiles.exe", &root).unwrap();
+        take_over_folders(r"C:\x\nitro-explorer.exe", &root).unwrap();
         assert_eq!(other_folder_handler(&root), None, "ours now");
-        take_over_folders(r"C:\x\rustyfiles.exe", &root).unwrap();
+        take_over_folders(r"C:\x\nitro-explorer.exe", &root).unwrap();
         disable(&root).unwrap();
         assert_eq!(other_folder_handler(&root).map(|h| h.command), Some(theirs), "the first program's own command back");
         let _ = CURRENT_USER.remove_tree(root.trim_end_matches(r"\Classes"));
@@ -313,10 +313,10 @@ mod tests {
     /// back too; and with no such key of the user's, none is made.
     #[test]
     fn another_programs_drive_handler_is_seen_taken_over_and_given_back() {
-        let root = format!(r"Software\rustyfiles-test-drive-{}\Classes", std::process::id());
+        let root = format!(r"Software\nitro-explorer-test-drive-{}\Classes", std::process::id());
         let base = CURRENT_USER.create(&root).unwrap();
         // no Drive key of the user's: taking over the folders makes none
-        take_over_folders(r"C:\x\rustyfiles.exe", &root).unwrap();
+        take_over_folders(r"C:\x\nitro-explorer.exe", &root).unwrap();
         assert!(verb_command(&root, r"Drive\shell\open").is_none(), "no Drive key is made where there was none");
         disable(&root).unwrap();
         // the leftover: Directory is ours already, Drive still names the other program
@@ -325,13 +325,13 @@ mod tests {
         let exe = std::path::PathBuf::from(std::env::var("WINDIR").unwrap()).join(r"System32\cmd.exe");
         let theirs = format!(r#""{}" "%1""#, exe.display());
         base.create(r"Drive\shell\open\command").unwrap().set_string("", &theirs).unwrap();
-        base.create(r"Directory\shell\open\command").unwrap().set_string("", r#""C:\x\rustyfiles.exe" "%1""#).unwrap();
+        base.create(r"Directory\shell\open\command").unwrap().set_string("", r#""C:\x\nitro-explorer.exe" "%1""#).unwrap();
         let h = other_folder_handler(&root).expect("the drive's handler is seen");
         assert_eq!(h.program, Some(exe.clone()));
-        take_over_folders(r"C:\x\rustyfiles.exe", &root).unwrap();
+        take_over_folders(r"C:\x\nitro-explorer.exe", &root).unwrap();
         assert_eq!(other_folder_handler(&root), None, "ours now");
-        assert_eq!(verb_command(&root, r"Drive\shell\open").as_deref(), Some(r#""C:\x\rustyfiles.exe" "%1""#));
-        take_over_folders(r"C:\x\rustyfiles.exe", &root).unwrap();
+        assert_eq!(verb_command(&root, r"Drive\shell\open").as_deref(), Some(r#""C:\x\nitro-explorer.exe" "%1""#));
+        take_over_folders(r"C:\x\nitro-explorer.exe", &root).unwrap();
         disable(&root).unwrap();
         assert_eq!(verb_command(&root, r"Drive\shell\open").as_deref(), Some(theirs.as_str()), "the other program's own command back");
         let _ = CURRENT_USER.remove_tree(root.trim_end_matches(r"\Classes"));
@@ -341,12 +341,12 @@ mod tests {
     /// gone; putting it back made every folder start that program, so nothing is put back and Windows' own handling takes over.
     #[test]
     fn a_folder_handler_whose_program_is_gone_is_not_given_back() {
-        let root = format!(r"Software\rustyfiles-test-gone-{}\Classes", std::process::id());
+        let root = format!(r"Software\nitro-explorer-test-gone-{}\Classes", std::process::id());
         let base = CURRENT_USER.create(&root).unwrap();
         base.create(r"Directory\shell").unwrap().set_string("", "openinfp").unwrap();
         base.create(r"Directory\shell\openinfp\command").unwrap().set_string("", r#""Z:\uninstalled\FPilot.exe" "%1""#).unwrap();
         base.create(r"Directory\shell\open\command").unwrap().set_string("", r#""Z:\uninstalled\FPilot.exe" "%1""#).unwrap();
-        take_over_folders(r"C:\x\rustyfiles.exe", &root).unwrap();
+        take_over_folders(r"C:\x\nitro-explorer.exe", &root).unwrap();
         disable(&root).unwrap();
         assert!(verb_command(&root, r"Directory\shell\open").is_none(), "no command naming the removed program");
         let default = CURRENT_USER.open(format!(r"{root}\Directory\shell")).and_then(|k| k.get_string("")).unwrap_or_default();
@@ -371,33 +371,33 @@ mod tests {
 
     #[test]
     fn enable_disable_in_scratch_key() {
-        let root = format!(r"Software\rustyfiles-test-{}\Classes", std::process::id());
-        enable(r"C:\x\rustyfiles.exe", &root).unwrap();
+        let root = format!(r"Software\nitro-explorer-test-{}\Classes", std::process::id());
+        enable(r"C:\x\nitro-explorer.exe", &root).unwrap();
         assert!(is_enabled(&root));
         let k = CURRENT_USER.open(format!(r"{root}\{WIN_E_CLSID}\shell\opennewwindow\command")).unwrap();
-        assert_eq!(k.get_string("").unwrap(), "\"C:\\x\\rustyfiles.exe\"");
+        assert_eq!(k.get_string("").unwrap(), "\"C:\\x\\nitro-explorer.exe\"");
         // the desktop Recycle Bin runs this verb (issue 2577)
-        assert_eq!(verb_command(&root, &format!(r"{RECYCLE_BIN_CLSID}\shell\open")).as_deref(), Some(r#""C:\x\rustyfiles.exe" "shell:RecycleBinFolder""#));
+        assert_eq!(verb_command(&root, &format!(r"{RECYCLE_BIN_CLSID}\shell\open")).as_deref(), Some(r#""C:\x\nitro-explorer.exe" "shell:RecycleBinFolder""#));
         // the desktop This PC icon runs this verb too (issue 2577)
-        assert_eq!(verb_command(&root, &format!(r"{THIS_PC_CLSID}\shell\open")).as_deref(), Some(r#""C:\x\rustyfiles.exe" "shell:MyComputerFolder""#));
+        assert_eq!(verb_command(&root, &format!(r"{THIS_PC_CLSID}\shell\open")).as_deref(), Some(r#""C:\x\nitro-explorer.exe" "shell:MyComputerFolder""#));
         // Windows' own archive handlers stay Explorer's
         assert!(!ARCHIVE_VERBS.iter().any(|v| ours(&root, v)));
-        assert!(app_registered(r"C:\x\rustyfiles.exe", &root));
-        let fa = CURRENT_USER.open(format!(r"Software\rustyfiles-test-{}\rustyfiles\Capabilities\FileAssociations", std::process::id())).unwrap();
+        assert!(app_registered(r"C:\x\nitro-explorer.exe", &root));
+        let fa = CURRENT_USER.open(format!(r"Software\nitro-explorer-test-{}\nitro-explorer\Capabilities\FileAssociations", std::process::id())).unwrap();
         assert_eq!(fa.get_string(".zip").unwrap(), PROGID);
         // an older registration: its archive verb overrides go
         let base = CURRENT_USER.create(&root).unwrap();
-        set_command(&base, &format!(r"{}\command", ARCHIVE_VERBS[1]), r#""C:\x\rustyfiles.exe" "%1""#).unwrap();
-        assert!(add_archives(r"C:\x\rustyfiles.exe", &root));
+        set_command(&base, &format!(r"{}\command", ARCHIVE_VERBS[1]), r#""C:\x\nitro-explorer.exe" "%1""#).unwrap();
+        assert!(add_archives(r"C:\x\nitro-explorer.exe", &root));
         assert!(!ours(&root, ARCHIVE_VERBS[1]));
-        assert!(!add_archives(r"C:\x\rustyfiles.exe", &root)); // nothing left to do
+        assert!(!add_archives(r"C:\x\nitro-explorer.exe", &root)); // nothing left to do
         // an older registration with no shell class verbs gains them (issue 2577)
         let _ = base.remove_tree(format!(r"{RECYCLE_BIN_CLSID}\shell\open"));
         let _ = base.remove_tree(format!(r"{THIS_PC_CLSID}\shell\open"));
-        assert!(add_archives(r"C:\x\rustyfiles.exe", &root));
+        assert!(add_archives(r"C:\x\nitro-explorer.exe", &root));
         assert!(ours(&root, &format!(r"{RECYCLE_BIN_CLSID}\shell\open")));
         assert!(ours(&root, &format!(r"{THIS_PC_CLSID}\shell\open")));
-        assert!(!add_archives(r"C:\x\rustyfiles.exe", &root)); // nothing left to do
+        assert!(!add_archives(r"C:\x\nitro-explorer.exe", &root)); // nothing left to do
         // the open verb lost while the explore verb is ours: written again whole (issue 97)
         let _ = base.remove_tree(r"Folder\shell\open\command");
         assert!(!is_enabled(&root));
@@ -408,7 +408,7 @@ mod tests {
         assert_eq!(verb_command(&root, &format!(r"{RECYCLE_BIN_CLSID}\shell\open")), None);
         assert_eq!(verb_command(&root, &format!(r"{THIS_PC_CLSID}\shell\open")), None);
         assert!(!ARCHIVE_VERBS.iter().any(|v| ours(&root, v)));
-        assert!(!app_registered(r"C:\x\rustyfiles.exe", &root));
+        assert!(!app_registered(r"C:\x\nitro-explorer.exe", &root));
         assert!(CURRENT_USER.open(format!(r"{root}\{PROGID}")).is_err());
         // another app's archive verb survives
         set_command(&base, &format!(r"{}\command", ARCHIVE_VERBS[0]), r"C:\7z\7zFM.exe %1").unwrap();
@@ -419,7 +419,7 @@ mod tests {
         assert!(CURRENT_USER.open(format!(r"{root}\{}\command", ARCHIVE_VERBS[0])).is_ok());
         assert_eq!(verb_command(&root, &format!(r"{RECYCLE_BIN_CLSID}\shell\open")).as_deref(), Some(r"C:\other\other.exe"));
         assert_eq!(verb_command(&root, &format!(r"{THIS_PC_CLSID}\shell\open")).as_deref(), Some(r"C:\other\other.exe"));
-        let _ = CURRENT_USER.remove_tree(format!(r"Software\rustyfiles-test-{}", std::process::id()));
+        let _ = CURRENT_USER.remove_tree(format!(r"Software\nitro-explorer-test-{}", std::process::id()));
         assert!(should_forward_to_explorer("::{26EE0668-A00A-44D7-9371-BEB064C98683}"));
         assert!(is_shell_place("::{26EE0668-A00A-44D7-9371-BEB064C98683}"));
         assert!(is_shell_place("\"shell:::{26EE0668-A00A-44D7-9371-BEB064C98683}\""));
@@ -431,37 +431,37 @@ mod tests {
 
     #[test]
     fn a_registration_from_before_an_archive_type_was_added_gains_it() {
-        let root = format!(r"Software\rustyfiles-types-{}\Classes", std::process::id());
-        let fa = format!(r"Software\rustyfiles-types-{}\rustyfiles\Capabilities\FileAssociations", std::process::id());
+        let root = format!(r"Software\nitro-explorer-types-{}\Classes", std::process::id());
+        let fa = format!(r"Software\nitro-explorer-types-{}\nitro-explorer\Capabilities\FileAssociations", std::process::id());
         let progids = format!(r"{root}\.gz\OpenWithProgids");
-        enable(r"C:\x\rustyfiles.exe", &root).unwrap();
+        enable(r"C:\x\nitro-explorer.exe", &root).unwrap();
         assert_eq!(CURRENT_USER.open(&fa).unwrap().get_string(".gz").unwrap(), PROGID);
         assert!(CURRENT_USER.open(&progids).unwrap().get_string(PROGID).is_ok());
         // as a version that did not offer itself for .gz left it
         CURRENT_USER.options().read().write().open(&fa).unwrap().remove_value(".gz").unwrap();
         CURRENT_USER.options().read().write().open(&progids).unwrap().remove_value(PROGID).unwrap();
-        assert!(!app_registered(r"C:\x\rustyfiles.exe", &root));
-        assert!(add_archives(r"C:\x\rustyfiles.exe", &root));
+        assert!(!app_registered(r"C:\x\nitro-explorer.exe", &root));
+        assert!(add_archives(r"C:\x\nitro-explorer.exe", &root));
         assert_eq!(CURRENT_USER.open(&fa).unwrap().get_string(".gz").unwrap(), PROGID);
         assert!(CURRENT_USER.open(&progids).unwrap().get_string(PROGID).is_ok());
-        assert!(!add_archives(r"C:\x\rustyfiles.exe", &root), "nothing left to do");
+        assert!(!add_archives(r"C:\x\nitro-explorer.exe", &root), "nothing left to do");
         disable(&root).unwrap();
-        let _ = CURRENT_USER.remove_tree(format!(r"Software\rustyfiles-types-{}", std::process::id()));
+        let _ = CURRENT_USER.remove_tree(format!(r"Software\nitro-explorer-types-{}", std::process::id()));
     }
 
     #[test]
     fn heals_a_missing_exe() {
-        let root = format!(r"Software\rustyfiles-heal-{}\Classes", std::process::id());
+        let root = format!(r"Software\nitro-explorer-heal-{}\Classes", std::process::id());
         let me = std::env::current_exe().unwrap().display().to_string();
-        enable(r"C:\yok\rustyfiles.exe", &root).unwrap();
-        assert_eq!(registered_exe(&root), Some(std::path::PathBuf::from(r"C:\yok\rustyfiles.exe")));
+        enable(r"C:\yok\nitro-explorer.exe", &root).unwrap();
+        assert_eq!(registered_exe(&root), Some(std::path::PathBuf::from(r"C:\yok\nitro-explorer.exe")));
         // current_exe is a test binary: name it like the app for the "is it ours" check
-        let fake = std::env::temp_dir().join(format!("rustyfiles-heal-{}.exe", std::process::id()));
+        let fake = std::env::temp_dir().join(format!("nitro-explorer-heal-{}.exe", std::process::id()));
         std::fs::copy(&me, &fake).unwrap();
         assert!(heal(&fake.display().to_string(), &root));
         assert_eq!(registered_exe(&root), Some(fake.clone()));
         assert!(!heal(&fake.display().to_string(), &root)); // already fine
-        let _ = CURRENT_USER.remove_tree(format!(r"Software\rustyfiles-heal-{}", std::process::id()));
+        let _ = CURRENT_USER.remove_tree(format!(r"Software\nitro-explorer-heal-{}", std::process::id()));
         let _ = std::fs::remove_file(&fake);
     }
 
@@ -486,9 +486,9 @@ mod tests {
     /// entry. (`Key::open` is read-only in windows-registry, so removing through it failed silently.)
     #[test]
     fn disable_removes_the_archive_registration_values() {
-        let root = format!(r"Software\rustyfiles-test-unreg-{}\Classes", std::process::id());
-        let software = format!(r"Software\rustyfiles-test-unreg-{}", std::process::id());
-        enable(r"C:\x\rustyfiles.exe", &root).unwrap();
+        let root = format!(r"Software\nitro-explorer-test-unreg-{}\Classes", std::process::id());
+        let software = format!(r"Software\nitro-explorer-test-unreg-{}", std::process::id());
+        enable(r"C:\x\nitro-explorer.exe", &root).unwrap();
         assert!(CURRENT_USER.open(format!(r"{root}\.zip\OpenWithProgids")).and_then(|k| k.get_string(PROGID)).is_ok());
         assert!(CURRENT_USER.open(format!(r"{software}\RegisteredApplications")).and_then(|k| k.get_string(APP_NAME)).is_ok());
         disable(&root).unwrap();

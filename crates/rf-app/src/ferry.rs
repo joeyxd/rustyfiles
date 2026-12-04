@@ -494,7 +494,7 @@ fn toasts_usable() -> bool {
     #[cfg(target_os = "linux")]
     return rf_win::toast_post::available();
     #[cfg(not(target_os = "linux"))]
-    dirs::data_dir().is_some_and(|d| d.join(r"Microsoft\Windows\Start Menu\Programs\rustyfiles.lnk").exists())
+    dirs::data_dir().is_some_and(|d| d.join(r"Microsoft\Windows\Start Menu\Programs\nitro-explorer.lnk").exists())
 }
 
 fn toast_question(q: &Question, cx: &App) -> bool {

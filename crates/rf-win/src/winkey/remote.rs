@@ -104,6 +104,6 @@ mod tests {
     fn other_programs_and_empty_names_are_not_remote_clients() {
         assert!(!is_remote_client("", "Chrome Remote Desktop"));
         assert!(!is_remote_client(r"C:\Windows\explorer.exe", ""));
-        assert!(!is_remote_client("rustyfiles.exe", "Remote Desktop"));
+        assert!(!is_remote_client("nitro-explorer.exe", "Remote Desktop"));
     }
 }

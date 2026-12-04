@@ -2932,7 +2932,7 @@ pub mod git {
             CheckoutMode::Stash => {
                 let dirty = !git_text(root, &["status", "--porcelain"], "git status failed")?.trim().is_empty();
                 if dirty {
-                    git_text(root, &["stash", "push", "--include-untracked", "-m", "rustyfiles checkout"], "changes could not be stashed")?;
+                    git_text(root, &["stash", "push", "--include-untracked", "-m", "nitro-explorer checkout"], "changes could not be stashed")?;
                 }
                 if let Err(e) = switch_to(root, &target, false) {
                     if dirty {
@@ -3646,7 +3646,7 @@ pub mod handover {
     pub static OPEN: Gate = Gate::new();
 
     /// Whether `RUSTYFILES_TRACE_HANDOVER` is on, as on Windows; the steps then go to the log.
-    pub fn tracing() -> bool { std::env::var_os("RUSTYFILES_TRACE_HANDOVER").is_some() }
+    pub fn tracing() -> bool { std::env::var_os("NITRO_EXPLORER_TRACE_HANDOVER").is_some() }
     pub fn trace(step: &str) {
         if tracing() {
             log::info!("handover: {step}");
@@ -3709,7 +3709,7 @@ pub mod handover {
         fn drop(&mut self) { let _ = self.answer("ok\n"); }
     }
 
-    pub fn serve(on_message: impl Fn(String, Ack) + Send + Sync + 'static) { serve_with("rustyfiles", &GATE, on_message) }
+    pub fn serve(on_message: impl Fn(String, Ack) + Send + Sync + 'static) { serve_with("nitro-explorer", &GATE, on_message) }
     pub fn serve_with(app: &str, gate: &'static Gate, on_message: impl Fn(String, Ack) + Send + Sync + 'static) {
         // (a program that took no socket in `acquire_in`, such as the dock's search, makes it here)
         let Some(listener) = take_listener(app).or_else(|| listen(app)) else { return };
@@ -3748,8 +3748,8 @@ pub mod handover {
         }
     }
 
-    pub fn acquire(message: &str) -> Role { acquire_in("rustyfiles", message, &LIMITS) }
-    pub fn send_followup(message: &str) -> bool { send("rustyfiles", message, &LIMITS).unwrap_or(false) }
+    pub fn acquire(message: &str) -> Role { acquire_in("nitro-explorer", message, &LIMITS) }
+    pub fn send_followup(message: &str) -> bool { send("nitro-explorer", message, &LIMITS).unwrap_or(false) }
     pub fn acquire_in(app: &str, message: &str, lim: &Limits) -> Role {
         // A "no" is asked again for a moment: the running one may be between two states (a window closing, one being made). Going on
         // at once made a second rustyfiles with a window of its own, which then lived on in the background (issue 2).
@@ -5472,7 +5472,7 @@ pub mod single_instance {
     pub struct Presence;
 
     pub fn session_id() -> u32 { 0 }
-    pub fn instance_name() -> String { "rustyfiles".into() }
+    pub fn instance_name() -> String { "nitro-explorer".into() }
     pub fn announce(_what: &str) -> Option<Presence> { Some(Presence) }
     pub fn is_announced(_what: &str) -> bool { false }
     pub fn wait_until_gone(_what: &str) -> bool { true }

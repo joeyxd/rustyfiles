@@ -317,7 +317,7 @@ pub fn read_table(source: &Path) -> Result<Workbook> {
 /// An Excel or OpenDocument workbook, every sheet that holds cells (a chart sheet has none and is left out).
 fn read_workbook(source: &Path) -> Result<Workbook> {
     use calamine::{Data, Reader};
-    let mut wb = calamine::open_workbook_auto(source).map_err(|e| anyhow::anyhow!("not a workbook rustyfiles can read: {e}"))?;
+    let mut wb = calamine::open_workbook_auto(source).map_err(|e| anyhow::anyhow!("not a workbook Nitro Explorer can read: {e}"))?;
     let mut sheets = Vec::new();
     for name in wb.sheet_names() {
         let Ok(range) = wb.worksheet_range(&name) else { continue };

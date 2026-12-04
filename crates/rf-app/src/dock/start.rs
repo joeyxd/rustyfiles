@@ -134,7 +134,7 @@ enum AppMenuItem {
 
 /// Where the shortcuts made for packaged apps are kept (`startdrag::link_for`): made once, read after that, made again if gone.
 pub(super) fn app_link_cache() -> PathBuf {
-    std::env::temp_dir().join("rustyfiles-app-links")
+    std::env::temp_dir().join("nitro-explorer-app-links")
 }
 
 /// `<dir>\<name>.lnk`, or `<name> (2).lnk` and so on when that is taken: a new shortcut never replaces a file. Reads the disk.

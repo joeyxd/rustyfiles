@@ -260,7 +260,7 @@ pub fn delete_shared(paths: &[std::path::PathBuf]) -> SharedDelete {
 /// Whether the demo hook is on (`RUSTYFILES_EJECT_FAKE=1`): a made-up removable `Z:` drive stands in for a USB drive, so the
 /// force-stop and reconnect paths can be tried without real hardware. One place for the switch, so every caller agrees.
 pub(crate) fn eject_fake() -> bool {
-    std::env::var_os("RUSTYFILES_EJECT_FAKE").is_some()
+    std::env::var_os("NITRO_EXPLORER_EJECT_FAKE").is_some()
 }
 
 /// Force-stops the USB device behind drive `letter` through the administrator helper (#3065): the helper asks the user, then disables the disk's

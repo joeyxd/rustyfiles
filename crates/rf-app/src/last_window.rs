@@ -8,7 +8,7 @@ use gpui::App;
 /// of pictures and closing to the tray, and compared with a run where caches are cleared. Off unless asked: no thread, no
 /// DXGI factory, nothing in the log.
 pub(crate) fn start_gpu_log() {
-    if std::env::var_os("RUSTYFILES_GPU_LOG").is_none() {
+    if std::env::var_os("NITRO_EXPLORER_GPU_LOG").is_none() {
         return;
     }
     let _ = std::thread::Builder::new().name("gpu-log".into()).spawn(|| {
@@ -21,7 +21,7 @@ pub(crate) fn start_gpu_log() {
 }
 
 fn log_gpu(when: &str) {
-    if std::env::var_os("RUSTYFILES_GPU_LOG").is_none() {
+    if std::env::var_os("NITRO_EXPLORER_GPU_LOG").is_none() {
         return;
     }
     match rf_win::memory::gpu_memory() {

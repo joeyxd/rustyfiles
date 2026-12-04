@@ -363,7 +363,7 @@ mod tests {
     #[test]
     fn layout_writer_keeps_the_last_queued_snapshot() {
         let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let dir = std::env::temp_dir().join(format!("rustyfiles-layout-writer-{}-{stamp}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("nitro-explorer-layout-writer-{}-{stamp}", std::process::id()));
         let file = dir.join("layouts.json");
         let (tx, rx) = std::sync::mpsc::channel();
         let worker = std::thread::spawn(move || write_jobs(rx));

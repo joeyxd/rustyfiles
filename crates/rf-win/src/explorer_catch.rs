@@ -59,7 +59,7 @@ pub fn quiet_for(d: Duration) {
 
 /// Where the quiet moment is shared between the short lived process and the resident process.
 fn quiet_log() -> PathBuf {
-    std::env::temp_dir().join("rustyfiles-explorer-quiet.txt")
+    std::env::temp_dir().join("nitro-explorer-explorer-quiet.txt")
 }
 
 /// The quiet moment a shared note holds. Anything unreadable is no quiet at all.

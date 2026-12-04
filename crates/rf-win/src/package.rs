@@ -45,7 +45,7 @@ pub fn launch_path(exe: &std::path::Path) -> std::path::PathBuf {
         if let Some(launcher) = store_launcher() {
             return launcher;
         }
-        if let Some(alias) = local_app_data().map(|d| d.join("Microsoft").join("WindowsApps").join("rustyfiles.exe"))
+        if let Some(alias) = local_app_data().map(|d| d.join("Microsoft").join("WindowsApps").join("nitro-explorer.exe"))
             && alias.exists()
         {
             return alias;
@@ -59,7 +59,7 @@ fn local_app_data() -> Option<std::path::PathBuf> {
 }
 
 /// The launcher's name, beside the app in the package (scripts/msix-pack.ps1) and in its copy outside it.
-pub const STORE_LAUNCHER: &str = "rustyfiles-open.exe";
+pub const STORE_LAUNCHER: &str = "nitro-explorer-open.exe";
 
 /// The Store edition's launcher (crates/rf-launcher, src/open.rs), copied out of the package into
 /// `%LOCALAPPDATA%\rustyfiles\store` once per process and refreshed when the package brings a different one. WHY: an MSIX
@@ -73,7 +73,7 @@ pub fn store_launcher() -> Option<std::path::PathBuf> {
             return None;
         }
         let src = std::env::current_exe().ok()?.with_file_name(STORE_LAUNCHER);
-        let dir = local_app_data()?.join("rustyfiles").join("store");
+        let dir = local_app_data()?.join("nitro-explorer").join("store");
         let dst = dir.join(STORE_LAUNCHER);
         let fresh = std::fs::read(&src).ok()?;
         if std::fs::read(&dst).ok().as_deref() != Some(fresh.as_slice()) {

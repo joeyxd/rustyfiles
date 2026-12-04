@@ -176,8 +176,8 @@ pub fn pages<'a>(releases: &'a [Release], current: Core, since: Option<Core>) ->
 /// The version this copy runs. A test copy (its own settings folder) may name another one in `RUSTYFILES_WHATS_NEW_VERSION`, so the page
 /// can be tried without building another version.
 fn running_version() -> String {
-    if std::env::var_os("RUSTYFILES_CONFIG_DIR").is_some()
-        && let Ok(v) = std::env::var("RUSTYFILES_WHATS_NEW_VERSION")
+    if std::env::var_os("NITRO_EXPLORER_CONFIG_DIR").is_some()
+        && let Ok(v) = std::env::var("NITRO_EXPLORER_WHATS_NEW_VERSION")
     {
         return v;
     }
@@ -383,7 +383,7 @@ fn hero(p: &Palette, release: &Release, turkish: bool) -> AnyElement {
                 .gap_2()
                 .items_center()
                 .child(Icon::new(L::Sparkles).size(icon::MD).text_color(p.accent))
-                .child(div().text_sm().font_weight(FontWeight::MEDIUM).text_color(p.accent).child(format!("rustyfiles {}", release.version))),
+                .child(div().text_sm().font_weight(FontWeight::MEDIUM).text_color(p.accent).child(format!("Nitro Explorer {}", release.version))),
         )
         .child(div().text_3xl().font_weight(FontWeight::BOLD).whitespace_normal().child(release.title.shown(turkish).to_string()))
         .child(div().text_base().text_color(p.text_secondary).whitespace_normal().child(release.subtitle.shown(turkish).to_string()))

@@ -67,7 +67,7 @@ pub fn has_provider(ext: &str) -> bool {
 /// is no sign that this type has a picture of its own.
 fn none_provider() -> Option<String> {
     static NONE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-    NONE.get_or_init(|| provider_of("rustyfiles-no-such-type")).clone()
+    NONE.get_or_init(|| provider_of("nitro-explorer-no-such-type")).clone()
 }
 
 /// The class of the thumbnail provider the shell would use for this extension (IThumbnailProvider, or the older IExtractImage).
@@ -191,7 +191,7 @@ pub fn set_video_thumbnail(f: fn(&Path, u32) -> Option<Bgra>) {
 
 /// The folder of [`stand_in`]s.
 fn stand_in_dir() -> std::path::PathBuf {
-    std::env::temp_dir().join("rustyfiles-icon-types")
+    std::env::temp_dir().join("nitro-explorer-icon-types")
 }
 
 /// A local stand-in whose icon is a type's, for an item the shell cannot be asked about: one on an SFTP server, whose
@@ -1150,7 +1150,7 @@ mod tests {
     #[test]
     fn a_stand_in_has_the_type_and_nothing_a_windows_name_cannot_hold() {
         use super::stand_in;
-        assert!(stand_in(true, "txt").ends_with("rustyfiles-icon-types/folder"));
+        assert!(stand_in(true, "txt").ends_with("nitro-explorer-icon-types/folder"));
         assert!(stand_in(false, "txt").ends_with("item.txt"));
         assert!(stand_in(false, "").ends_with("item"));
         for odd in ["t:x", "a/b", "x?", "..", "a b", "\u{1}"] {
@@ -1319,7 +1319,7 @@ mod tests {
     fn a_type_has_a_thumbnail_provider_only_when_one_is_registered_for_it() {
         // (Windows registers one for its own picture types; nothing does for a type nobody knows, a name that is no extension, or none)
         assert!(super::has_provider("jpg"), "{:?}", super::provider_of("jpg"));
-        assert!(!super::has_provider("rustyfiles-another-unknown-type"));
+        assert!(!super::has_provider("nitro-explorer-another-unknown-type"));
         assert!(!super::has_provider(""));
         assert!(!super::has_provider(r"a\b"));
         // what this machine says about the types the list never asked for (printed for a look: `-- --nocapture`)

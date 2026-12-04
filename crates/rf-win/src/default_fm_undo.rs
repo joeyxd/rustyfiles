@@ -25,9 +25,9 @@ pub const ARCHIVE_VERBS: [&str; 2] = [r"CompressedFolder\shell\open", r"ArchiveF
 /// app opens them is the user's choice (Windows keeps it signed; no program may set it).
 /// (Windows types a file by its last extension: a `.tar.gz` is a `.gz` to it.)
 pub const ARCHIVE_EXTS: [&str; 13] = [".zip", ".7z", ".rar", ".tar", ".tgz", ".txz", ".tzst", ".tbz2", ".tbz", ".gz", ".bz2", ".xz", ".zst"];
-pub const PROGID: &str = "rustyfiles.Archive";
+pub const PROGID: &str = "nitro-explorer.Archive";
 /// Name under RegisteredApplications (`ms-settings:defaultapps?registeredAppUser=rustyfiles`).
-pub const APP_NAME: &str = "rustyfiles";
+pub const APP_NAME: &str = "nitro-explorer";
 
 /// `Software` for `Software\Classes` (tests use a scratch root).
 pub fn software_root(classes_root: &str) -> &str {
@@ -44,7 +44,7 @@ pub fn unregister_app(classes_root: &str) {
         }
     }
     let root = software_root(classes_root);
-    let _ = CURRENT_USER.remove_tree(format!(r"{root}\rustyfiles"));
+    let _ = CURRENT_USER.remove_tree(format!(r"{root}\nitro-explorer"));
     if let Ok(k) = CURRENT_USER.options().read().write().open(format!(r"{root}\RegisteredApplications")) {
         let _ = k.remove_value(APP_NAME);
     }
@@ -55,7 +55,7 @@ pub fn verb_command(classes_root: &str, verb: &str) -> Option<String> {
 }
 
 pub fn ours(classes_root: &str, verb: &str) -> bool {
-    verb_command(classes_root, verb).is_some_and(|v| v.to_lowercase().contains("rustyfiles"))
+    verb_command(classes_root, verb).is_some_and(|v| v.to_lowercase().contains("nitro-explorer"))
 }
 
 /// Our old archive verb overrides go (another app's own ones stay).
@@ -79,7 +79,7 @@ pub const HANDLER_CLASSES: [(&str, &str, &str, &str); 2] =
 
 /// Where the other handler's values are kept while ours stand in their place (see [`take_over_folders`]).
 pub fn backup_key(classes_root: &str) -> String {
-    format!(r"{}\rustyfiles\FolderHandlerBackup", software_root(classes_root))
+    format!(r"{}\nitro-explorer\FolderHandlerBackup", software_root(classes_root))
 }
 
 /// The program a command line starts: the quoted first part, or up to the first space; `%VARIABLES%` in it are expanded.
@@ -177,6 +177,6 @@ pub fn is_enabled(classes_root: &str) -> bool {
     CURRENT_USER
         .open(format!(r"{classes_root}\Folder\shell\open\command"))
         .and_then(|k| k.get_string(""))
-        .map(|v| v.to_lowercase().contains("rustyfiles"))
+        .map(|v| v.to_lowercase().contains("nitro-explorer"))
         .unwrap_or(false)
 }

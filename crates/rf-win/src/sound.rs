@@ -23,7 +23,7 @@ pub fn error() {
 /// asynchronously. This is the preview chime Windows' own volume slider plays; it stays silent when Default Beep is mapped to none
 /// or when `RUSTYFILES_MUTE` is set.
 pub fn default_beep() {
-    if std::env::var_os("RUSTYFILES_MUTE").is_some() {
+    if std::env::var_os("NITRO_EXPLORER_MUTE").is_some() {
         return;
     }
     use windows::Win32::Media::Audio::{PlaySoundW, SND_ALIAS, SND_ASYNC, SND_NODEFAULT, SND_SYSTEM};
@@ -36,7 +36,7 @@ pub fn default_beep() {
 /// The snip sound (Settings › Screen snip), asynchronously. The sound is made here, not a file: two short soft notes (1320 Hz, then
 /// 1760 Hz 70 ms later), 16 bit mono at 22 050 Hz, about a fifth of a second. Silent with `RUSTYFILES_MUTE`.
 pub fn shutter() {
-    if std::env::var_os("RUSTYFILES_MUTE").is_some() {
+    if std::env::var_os("NITRO_EXPLORER_MUTE").is_some() {
         return;
     }
     use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};

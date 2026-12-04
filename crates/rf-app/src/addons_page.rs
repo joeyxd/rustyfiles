@@ -874,7 +874,7 @@ pub(crate) fn start_program_with(exe: std::path::PathBuf, extra: Vec<String>, cx
         let mut cmd = std::process::Command::new(&exe);
         cmd.args(&args);
         if let Some(look) = look {
-            cmd.env("RUSTYFILES_LOOK", look);
+            cmd.env("NITRO_EXPLORER_LOOK", look);
         }
         if let Err(e) = cmd.spawn() {
             log::warn!("add-on: could not start {}: {e}", exe.display());

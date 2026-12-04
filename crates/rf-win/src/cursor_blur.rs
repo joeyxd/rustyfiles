@@ -688,7 +688,7 @@ mod win {
 
     /// The marker of a swap in place: in the user's temp folder, so it is per user and needs no settings.
     fn marker() -> std::path::PathBuf {
-        std::env::temp_dir().join("rustyfiles-cursor-blur-hidden")
+        std::env::temp_dir().join("nitro-explorer-cursor-blur-hidden")
     }
 
     /// Windows' pointers as the user's scheme has them (a reload of the scheme, which takes ~20 ms).
@@ -849,7 +849,7 @@ mod win {
         fn new() -> Option<Helper> {
             unsafe {
                 let hinst = GetModuleHandleW(None).ok()?;
-                let class = w!("rustyfiles.CursorBlur");
+                let class = w!("nitro-explorer.CursorBlur");
                 let wc = WNDCLASSEXW {
                     cbSize: size_of::<WNDCLASSEXW>() as u32,
                     lpfnWndProc: Some(window_proc),

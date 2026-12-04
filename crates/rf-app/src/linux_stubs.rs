@@ -104,7 +104,7 @@ pub mod dock {
         pub fn cards() -> Vec<String> { Vec::new() }
     }
     pub mod control {
-        pub const APP: &str = "rustyfiles-dock";
+        pub const APP: &str = "nitro-explorer-dock";
         #[derive(Debug, Clone, PartialEq, Eq, Default)]
         pub struct MenuSettings;
         impl MenuSettings {
@@ -133,7 +133,7 @@ pub mod shell {
         pub mod args {
             use std::path::PathBuf;
             pub const ARG: &str = "--desktop-preview";
-            pub const ENV_DIR: &str = "RUSTYFILES_DESKTOP_DIR";
+            pub const ENV_DIR: &str = "NITRO_EXPLORER_DESKTOP_DIR";
             #[derive(Debug, Clone, Default)]
             pub struct PreviewArgs {
                 pub folder: Option<PathBuf>,
@@ -306,7 +306,7 @@ pub mod picker {
     use std::rc::Rc;
     use rf_ui::input::InputState;
     use gpui::*;
-    use rustyfiles_dialog::proto::{Mode, Request};
+    use nitro_explorer_dialog::proto::{Mode, Request};
     use crate::folder_view::FolderView;
     use crate::theme::Palette;
     use crate::workspace::Workspace;

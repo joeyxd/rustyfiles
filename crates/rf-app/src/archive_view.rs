@@ -732,7 +732,7 @@ pub fn list_inside(archive: &Path, inner: &Path) -> anyhow::Result<Vec<Entry>> {
 
 /// Where items opened or copied out of archives are extracted.
 pub(crate) fn temp_root() -> PathBuf {
-    std::env::temp_dir().join("rustyfiles-arsiv")
+    std::env::temp_dir().join("nitro-explorer-arsiv")
 }
 
 /// The copies the last drag out of an archive was made of, each with the member it was extracted from. A drop only sees the
@@ -849,7 +849,7 @@ pub fn clean_temp() {
 
 /// A file beside the temp copies of a cut that waits for its paste (`shell_view::delete_once_moved`). The size limit leaves such a
 /// folder alone, whichever running rustyfiles cleans. The age limit does not: a mark left by a crash must not keep it for ever.
-pub(crate) const CUT_WAITS: &str = ".rustyfiles-cut-waits";
+pub(crate) const CUT_WAITS: &str = ".nitro-explorer-cut-waits";
 
 fn clean_temp_in(root: &Path, max_bytes: u64) {
     let Ok(rd) = std::fs::read_dir(root) else { return };

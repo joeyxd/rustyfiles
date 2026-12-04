@@ -14,7 +14,7 @@ const DISPATCH_ARG: &str = "--directlook";
 
 fn main() -> ExitCode {
     let Ok(me) = std::env::current_exe() else { return ExitCode::FAILURE };
-    let app = me.with_file_name("rustyfiles.exe");
+    let app = me.with_file_name("nitro-explorer.exe");
     if !app.exists() {
         return ExitCode::FAILURE;
     }

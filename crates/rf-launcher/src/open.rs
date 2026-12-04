@@ -40,7 +40,7 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) else { return ExitCode::FAILURE };
-    let alias = local.join(r"Microsoft\WindowsApps\rustyfiles.exe");
+    let alias = local.join(r"Microsoft\WindowsApps\nitro-explorer.exe");
     let check = args.len() == 1 && args[0] == CHECK_ARG;
     if installed(&alias) {
         if check {
@@ -117,7 +117,7 @@ fn undo_everything(local: &Path) {
     undo_dialogs(dialog_reg::CLASSES, &me);
     // Start with Windows: the app's Run values and its sign-in task when they name us, and the check that started this
     undo_run(RUN_KEY, &me);
-    let task = format!("rustyfiles start ({})", std::env::var("USERNAME").unwrap_or_default());
+    let task = format!("nitro-explorer start ({})", std::env::var("USERNAME").unwrap_or_default());
     let schtasks = windows_dir().join(r"System32\schtasks.exe");
     let named_us = Command::new(&schtasks)
         .args(["/Query", "/TN", &task, "/XML"])
@@ -132,7 +132,7 @@ fn undo_everything(local: &Path) {
     }
     // the Dock's hide of the taskbar: Explorer's auto-hide back to the user's own value, the taskbar windows shown
     if let Some(roaming) = std::env::var_os("APPDATA").map(PathBuf::from) {
-        taskbar_back(&roaming.join("rustyfiles"));
+        taskbar_back(&roaming.join("nitro-explorer"));
     }
     // the add-ons: HyperDownload's browser and "Open with" entries go while its program is there, then the add-ons' folder and
     // their Start menu entries
@@ -147,9 +147,9 @@ fn ours(text: &str, me: &Path) -> bool {
     let t = text.to_lowercase();
     let me = me.to_string_lossy().to_lowercase();
     (!me.is_empty() && t.contains(&me))
-        || t.contains(r"\microsoft\windowsapps\rustyfiles.exe")
+        || t.contains(r"\microsoft\windowsapps\nitro-explorer.exe")
         || t.contains(r"\windowsapps\gelenmedya.rustyfiles_")
-        || t.contains(r"\rustyfiles\store\rustyfiles-open.exe")
+        || t.contains(r"\nitro-explorer\store\nitro-explorer-open.exe")
 }
 
 fn utf16(bytes: &[u8]) -> Vec<u16> {
@@ -158,7 +158,7 @@ fn utf16(bytes: &[u8]) -> Vec<u16> {
 
 /// The GitHub edition (Velopack's install) is there: what both editions share stays.
 fn github_edition_installed(local: &Path) -> bool {
-    local.join(r"rustyfiles\current\rustyfiles.exe").is_file()
+    local.join(r"nitro-explorer\current\nitro-explorer.exe").is_file()
 }
 
 /// The default file manager, when its folder verb names us (another copy's or another program's registration stays).
@@ -174,7 +174,7 @@ fn undo_default_fm(classes: &str, me: &Path) {
 /// sidecar beside each copy says which program it starts).
 fn undo_dialogs(classes: &str, me: &Path) {
     let named_us = dialog_reg::registered_paths(classes).iter().any(|dll| {
-        std::fs::read_to_string(Path::new(dll).with_file_name("rustyfiles-exe.txt")).is_ok_and(|exe| ours(&exe, me))
+        std::fs::read_to_string(Path::new(dll).with_file_name("nitro-explorer-exe.txt")).is_ok_and(|exe| ours(&exe, me))
     });
     if named_us {
         let _ = dialog_reg::disable(classes);
@@ -184,7 +184,7 @@ fn undo_dialogs(classes: &str, me: &Path) {
 /// The Run values that name us, and the uninstall check.
 fn undo_run(run_key: &str, me: &Path) {
     let Ok(run) = windows_registry::CURRENT_USER.options().read().write().open(run_key) else { return };
-    for name in ["rustyfiles", "DirectLook"] {
+    for name in ["nitro-explorer", "DirectLook"] {
         if run.get_string(name).is_ok_and(|v| ours(&v, me)) {
             let _ = run.remove_value(name);
         }
@@ -221,7 +221,7 @@ fn taskbar_back(settings: &Path) {
 }
 
 fn addons_away(local: &Path) {
-    let root = local.join("rustyfiles-addons");
+    let root = local.join("nitro-explorer-addons");
     if !root.exists() {
         return;
     }
@@ -250,7 +250,7 @@ fn addons_away(local: &Path) {
 
 fn helper_away() {
     let Some(pf) = std::env::var_os("ProgramW6432").or_else(|| std::env::var_os("ProgramFiles")) else { return };
-    let helper = PathBuf::from(pf).join(r"rustyfiles-helper\rustyfiles-elevated.exe");
+    let helper = PathBuf::from(pf).join(r"nitro-explorer-helper\nitro-explorer-elevated.exe");
     let Some(sid) = user_sid().filter(|_| helper.exists()) else { return };
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
@@ -275,8 +275,8 @@ fn tell_the_user() {
     unsafe {
         MessageBoxW(
             None,
-            w!("rustyfiles was uninstalled, so the Windows settings it changed have been put back. Folders open in File Explorer again."),
-            w!("rustyfiles"),
+            w!("nitro-explorer was uninstalled, so the Windows settings it changed have been put back. Folders open in File Explorer again."),
+            w!("nitro-explorer"),
             MB_OK | MB_ICONINFORMATION,
         )
     };
@@ -284,7 +284,7 @@ fn tell_the_user() {
 
 /// This program's folder goes once it has exited (a running program cannot delete itself).
 fn remove_self(local: &Path) {
-    let dir = local.join(r"rustyfiles\store");
+    let dir = local.join(r"nitro-explorer\store");
     let cmd = format!("ping -n 3 127.0.0.1 >nul & rmdir /s /q \"{}\"", dir.display());
     // cmd starts in the Windows folder: a working folder inside `dir` would keep it from going
     let _ = Command::new(windows_dir().join(r"System32\cmd.exe")).arg("/c").raw_arg(cmd).current_dir(windows_dir()).creation_flags(CREATE_NO_WINDOW).spawn();
@@ -295,7 +295,7 @@ mod tests {
     use super::*;
 
     fn scratch(tag: &str) -> String {
-        format!(r"Software\rustyfiles-open-test-{tag}-{}\Classes", std::process::id())
+        format!(r"Software\nitro-explorer-open-test-{tag}-{}\Classes", std::process::id())
     }
 
     fn set(root: &str, verb: &str, command: &str) {
@@ -304,26 +304,26 @@ mod tests {
 
     #[test]
     fn only_a_registration_naming_this_launcher_or_the_package_is_ours() {
-        let me = Path::new(r"C:\Users\u\AppData\Local\rustyfiles\store\rustyfiles-open.exe");
-        assert!(ours(r#""C:\Users\u\AppData\Local\rustyfiles\store\rustyfiles-open.exe" "%1""#, me));
-        assert!(ours(r#""C:\Users\u\AppData\Local\Microsoft\WindowsApps\rustyfiles.exe" "%1""#, me));
-        assert!(ours(r"C:\Program Files\WindowsApps\GelenMedya.rustyfiles_1.3.0.0_x64__3p6vatfpyx9c6\rustyfiles.exe", me));
+        let me = Path::new(r"C:\Users\u\AppData\Local\nitro-explorer\store\nitro-explorer-open.exe");
+        assert!(ours(r#""C:\Users\u\AppData\Local\nitro-explorer\store\nitro-explorer-open.exe" "%1""#, me));
+        assert!(ours(r#""C:\Users\u\AppData\Local\Microsoft\WindowsApps\nitro-explorer.exe" "%1""#, me));
+        assert!(ours(r"C:\Program Files\WindowsApps\GelenMedya.rustyfiles_1.3.0.0_x64__3p6vatfpyx9c6\nitro-explorer.exe", me));
         // the GitHub edition's own, Scoop's, another file manager's: not ours
-        assert!(!ours(r#""C:\Users\u\AppData\Local\rustyfiles\current\rustyfiles.exe" "%1""#, me));
-        assert!(!ours(r#""C:\Users\u\scoop\apps\rustyfiles\current\current\rustyfiles.exe" "%1""#, me));
+        assert!(!ours(r#""C:\Users\u\AppData\Local\nitro-explorer\current\nitro-explorer.exe" "%1""#, me));
+        assert!(!ours(r#""C:\Users\u\scoop\apps\nitro-explorer\current\current\nitro-explorer.exe" "%1""#, me));
         assert!(!ours(r#""E:\apps\fpilot\FPilot.exe" "%1""#, me));
     }
 
     #[test]
     fn the_default_file_manager_goes_only_when_it_names_us() {
-        let me = Path::new(r"C:\x\rustyfiles\store\rustyfiles-open.exe");
+        let me = Path::new(r"C:\x\nitro-explorer\store\nitro-explorer-open.exe");
         let theirs = scratch("theirs");
-        set(&theirs, r"Folder\shell\open", r#""C:\Users\u\AppData\Local\rustyfiles\current\rustyfiles.exe" "%1""#);
+        set(&theirs, r"Folder\shell\open", r#""C:\Users\u\AppData\Local\nitro-explorer\current\nitro-explorer.exe" "%1""#);
         undo_default_fm(&theirs, me);
         assert!(default_fm_undo::verb_command(&theirs, r"Folder\shell\open").is_some(), "the GitHub edition's registration stays");
         let mine = scratch("mine");
-        set(&mine, r"Folder\shell\open", r#""C:\x\rustyfiles\store\rustyfiles-open.exe" "%1""#);
-        set(&mine, r"Folder\shell\explore", r#""C:\x\rustyfiles\store\rustyfiles-open.exe" "%1""#);
+        set(&mine, r"Folder\shell\open", r#""C:\x\nitro-explorer\store\nitro-explorer-open.exe" "%1""#);
+        set(&mine, r"Folder\shell\explore", r#""C:\x\nitro-explorer\store\nitro-explorer-open.exe" "%1""#);
         undo_default_fm(&mine, me);
         assert!(default_fm_undo::verb_command(&mine, r"Folder\shell\open").is_none(), "ours goes");
         assert!(default_fm_undo::verb_command(&mine, r"Folder\shell\explore").is_none());
@@ -334,14 +334,14 @@ mod tests {
 
     #[test]
     fn only_the_run_values_naming_us_go() {
-        let key = format!(r"Software\rustyfiles-open-test-run-{}", std::process::id());
-        let me = Path::new(r"C:\x\rustyfiles\store\rustyfiles-open.exe");
+        let key = format!(r"Software\nitro-explorer-open-test-run-{}", std::process::id());
+        let me = Path::new(r"C:\x\nitro-explorer\store\nitro-explorer-open.exe");
         let run = windows_registry::CURRENT_USER.create(&key).unwrap();
-        run.set_string("rustyfiles", r#""C:\x\rustyfiles\store\rustyfiles-open.exe" --background"#).unwrap();
-        run.set_string("DirectLook", r#""C:\Users\u\AppData\Local\rustyfiles\current\directlook.exe" --background"#).unwrap();
-        run.set_string(CHECK_VALUE, r#""C:\x\rustyfiles\store\rustyfiles-open.exe" --uninstall-check"#).unwrap();
+        run.set_string("nitro-explorer", r#""C:\x\nitro-explorer\store\nitro-explorer-open.exe" --background"#).unwrap();
+        run.set_string("DirectLook", r#""C:\Users\u\AppData\Local\nitro-explorer\current\directlook.exe" --background"#).unwrap();
+        run.set_string(CHECK_VALUE, r#""C:\x\nitro-explorer\store\nitro-explorer-open.exe" --uninstall-check"#).unwrap();
         undo_run(&key, me);
-        assert!(run.get_string("rustyfiles").is_err());
+        assert!(run.get_string("nitro-explorer").is_err());
         assert!(run.get_string(CHECK_VALUE).is_err());
         assert!(run.get_string("DirectLook").is_ok(), "the GitHub edition's DirectLook start stays");
         let _ = windows_registry::CURRENT_USER.remove_tree(&key);

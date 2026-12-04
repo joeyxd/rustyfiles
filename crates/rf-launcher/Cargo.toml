@@ -7,18 +7,18 @@ license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "rustyfiles-launcher"
+name = "nitro-explorer-launcher"
 path = "src/main.rs"
 
 # The Microsoft Store edition's stand-in outside the package (src/open.rs): what Windows is given to start, so that an uninstall
 # that runs none of our code still gets undone the next time Windows starts it.
 [[bin]]
-name = "rustyfiles-open"
+name = "nitro-explorer-open"
 path = "src/open.rs"
 
 # DirectLook runs inside rustyfiles.exe (`--directlook`); this small file keeps directlook.exe's name, icon and Run entry (src/directlook.rs).
 [[bin]]
-name = "directlook"
+name = "nitro-explorer-directlook"
 path = "src/directlook.rs"
 
 # (build time only: the icon and the version resource)

@@ -947,7 +947,7 @@ fn filled_bolt(color: Hsla, size: f32) -> gpui::AnyElement {
 /// so that the button can be looked at there (a developer's switch: a click still asks the window in front, which then has nothing
 /// to switch to).
 fn read_language() -> rf_win::inputlang::Current {
-    match std::env::var("RUSTYFILES_DOCK_LANG") {
+    match std::env::var("NITRO_EXPLORER_DOCK_LANG") {
         Ok(code) if !code.trim().is_empty() => rf_win::inputlang::Current { layouts: 2, methods: 2, code: rf_win::inputlang::short_code(&code, ""), ..Default::default() },
         _ => rf_win::inputlang::current(),
     }

@@ -38,7 +38,7 @@ pub fn try_claim() -> Option<crate::single_instance::InstanceGuard> {
     use windows::Win32::System::Threading::CreateMutexW;
     use windows::core::w;
     unsafe {
-        let handle = CreateMutexW(None, false, w!("Local\\rustyfiles-input-panel")).ok()?;
+        let handle = CreateMutexW(None, false, w!("Local\\nitro-explorer-input-panel")).ok()?;
         let exists = GetLastError() == ERROR_ALREADY_EXISTS;
         let guard = crate::single_instance::InstanceGuard(handle);
         (!exists).then_some(guard)
