@@ -1072,7 +1072,7 @@ pub(super) fn run(rx: Receiver<Cmd>) {
         // window and monitor rectangles must come back in device pixels whatever the process was started as
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
-    let stats_on = std::env::var("RUSTYFILES_GLASS_STATS").is_ok_and(|v| v == "1");
+    let stats_on = std::env::var("NITRO_EXPLORER_GLASS_STATS").is_ok_and(|v| v == "1");
     let mut e = Engine::new(rx);
     e.stats_on = stats_on;
     while e.step() {}

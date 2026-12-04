@@ -766,7 +766,7 @@ mod tests {
     #[test]
     fn a_key_that_is_not_there_is_none_and_a_key_that_is_there_lists_values() {
         let r = SystemRegistry;
-        assert!(r.values(Hive::CurrentUser, View::Native, r"Software\rustyfiles-no-such-key-9f3a").is_none());
+        assert!(r.values(Hive::CurrentUser, View::Native, r"Software\nitro-explorer-no-such-key-9f3a").is_none());
         // every Windows has this key; its values (if any) have names
         let v = r.values(Hive::LocalMachine, View::Native, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion").unwrap();
         assert!(v.iter().any(|x| x.name == "ProductName" && matches!(x.data, RegData::Sz(_))));

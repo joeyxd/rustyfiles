@@ -656,7 +656,7 @@ pub fn checkout(root: &Path, branch: &str, mode: CheckoutMode) -> Result<()> {
             if dirty {
                 git_text(
                     root,
-                    &["stash", "push", "--include-untracked", "-m", "rustyfiles checkout"],
+                    &["stash", "push", "--include-untracked", "-m", "nitro-explorer checkout"],
                     crate::tr::tr("Değişiklikler stash'e alınamadı"),
                 )?;
             }

@@ -5,12 +5,12 @@ use std::path::PathBuf;
 use super::ShowOpts;
 
 /// DirectLook'un tek örnek adı (boru ve kilit).
-pub const APP: &str = "directlook";
+pub const APP: &str = "nitro-explorer-directlook";
 
 /// The single-instance name. `RUSTYFILES_LOOK_INSTANCE=<x>` gives a test copy its own
 /// ("directlook-<x>"), so it never talks to the user's running DirectLook.
 pub fn app_name() -> String {
-    match std::env::var("RUSTYFILES_LOOK_INSTANCE") {
+    match std::env::var("NITRO_EXPLORER_LOOK_INSTANCE") {
         Ok(x) if !x.is_empty() => format!("{APP}-{x}"),
         _ => APP.to_string(),
     }
@@ -117,7 +117,7 @@ impl ToApp {
 /// directlook.exe: bu programın yanında.
 pub fn exe() -> Option<PathBuf> {
     let me = std::env::current_exe().ok()?;
-    let p = me.with_file_name("directlook.exe");
+    let p = me.with_file_name("nitro-explorer-directlook.exe");
     p.exists().then_some(p)
 }
 

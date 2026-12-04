@@ -52,7 +52,7 @@ const ALPHA: u8 = 1;
 /// `MA_NOACTIVATE`: the click is delivered and the window in front keeps the keyboard.
 const MA_NOACTIVATE: isize = 3;
 
-const CLASS: PCWSTR = w!("rustyfiles.DockGap");
+const CLASS: PCWSTR = w!("nitro-explorer.DockGap");
 
 /// The room between neighbouring islands of one dock, device px, screen coordinates. `glass`: each island's glass as it is drawn now,
 /// in any order. Along the edge a gap is the room between two neighbours; across it, only what both of them cover (the lower island's

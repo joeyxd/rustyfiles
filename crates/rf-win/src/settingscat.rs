@@ -236,7 +236,7 @@ const CACHE_VERSION: &str = "2";
 
 /// The file's text: a first line with the key the file is valid for, then one entry a line.
 pub fn to_text(key: &str, entries: &[Entry]) -> String {
-    let mut s = format!("rustyfiles-settings-catalogue\t{CACHE_VERSION}\t{}\n", clean(key));
+    let mut s = format!("nitro-explorer-settings-catalogue\t{CACHE_VERSION}\t{}\n", clean(key));
     for e in entries {
         s.push_str(&format!("{}\t{}\t{}\t{}\n", clean(&e.name), clean(&e.place), clean(&e.keywords), clean(&e.launch.encode())));
     }
@@ -247,7 +247,7 @@ pub fn to_text(key: &str, entries: &[Entry]) -> String {
 pub fn from_text(key: &str, text: &str) -> Option<Vec<Entry>> {
     let mut lines = text.lines();
     let head: Vec<&str> = lines.next()?.split('\t').collect();
-    if head.len() != 3 || head[0] != "rustyfiles-settings-catalogue" || head[1] != CACHE_VERSION || head[2] != clean(key) {
+    if head.len() != 3 || head[0] != "nitro-explorer-settings-catalogue" || head[1] != CACHE_VERSION || head[2] != clean(key) {
         return None;
     }
     let mut out = Vec::new();
@@ -580,7 +580,7 @@ mod tests {
         let odd = vec![Entry { name: "a\tb\nc".into(), place: String::new(), keywords: String::new(), launch: Launch::Page("P".into()) }];
         assert_eq!(from_text("k", &to_text("k", &odd)).unwrap()[0].name, "a b c");
         // version 1 caches are ignored so older Win10 caches rebuild
-        assert_eq!(from_text("k", "rustyfiles-settings-catalogue\t1\tk\n"), None);
+        assert_eq!(from_text("k", "nitro-explorer-settings-catalogue\t1\tk\n"), None);
     }
 
     #[test]

@@ -345,7 +345,7 @@ mod tests {
         let code: String = text.lines().filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n");
         let before_tests = &code[..code.find("#[cfg(test)]").unwrap()];
         assert!(!before_tests.contains("env::var"), "the switch is the switch: no variable decides the work area any more");
-        assert!(!before_tests.contains("RUSTYFILES_TASKBAR_WORKAREA"));
+        assert!(!before_tests.contains("NITRO_EXPLORER_TASKBAR_WORKAREA"));
     }
 
     #[test]

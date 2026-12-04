@@ -44,7 +44,7 @@ use crate::dock::parts::Part;
 use crate::settings::Settings;
 
 /// `RUSTYFILES_KEYS_LOG_ONLY=1`: decide and log, swallow nothing, send nothing, open nothing.
-pub const ENV_LOG_ONLY: &str = "RUSTYFILES_KEYS_LOG_ONLY";
+pub const ENV_LOG_ONLY: &str = "NITRO_EXPLORER_KEYS_LOG_ONLY";
 
 /// Whether the value of [`ENV_LOG_ONLY`] switches log-only mode on: exactly "1".
 pub fn log_only_from(value: Option<&str>) -> bool {
@@ -681,7 +681,7 @@ mod tests {
     fn windows_own_start_is_told_from_any_other_window_in_front() {
         assert!(is_windows_start("0x1a2b StartMenuExperienceHost.exe[4120] Windows.UI.Core.CoreWindow 'Başlat'"));
         assert!(is_windows_start("0x77 SearchHost.exe[991] Windows.UI.Core.CoreWindow 'Ara'"));
-        assert!(!is_windows_start("0x5 rustyfiles.exe[10] Zed::Window ''"));
+        assert!(!is_windows_start("0x5 nitro-explorer.exe[10] Zed::Window ''"));
         assert!(!is_windows_start("0x9 chrome.exe[7] Chrome_WidgetWin_1 'start menu experience host - Google'"), "a title does not make it Start");
         assert!(!is_windows_start("none"));
     }

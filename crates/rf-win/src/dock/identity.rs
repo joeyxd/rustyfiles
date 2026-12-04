@@ -184,8 +184,8 @@ mod tests {
         // The bytes measured on Windows 11 10.0.26300 for WPS Office's window process (pid 12684 of that run) and rustyfiles' own.
         let wps = info(0x5000, "Kingsoft.Office.KPrometheus");
         assert_eq!(explicit_aumid_from_info(&wps, wps.len() as u32).as_deref(), Some("Kingsoft.Office.KPrometheus"));
-        let ours = info(0x5080, "velopack.rustyfiles");
-        assert_eq!(explicit_aumid_from_info(&ours, ours.len() as u32).as_deref(), Some("velopack.rustyfiles"));
+        let ours = info(0x5080, "velopack.nitro-explorer");
+        assert_eq!(explicit_aumid_from_info(&ours, ours.len() as u32).as_deref(), Some("velopack.nitro-explorer"));
         // no explicit id: the class names the program (WPS helper) or the shortcut the process came from (WeChat)
         for (flags, path) in [
             (0x0100, r"C:\Program Files\Kingsoft\WPS Office\12.1.0.29670\office6\wps.exe"),

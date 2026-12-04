@@ -199,7 +199,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
 
 /// Automated UI tests set this: a test must never make a sound.
 fn muted_for_tests() -> bool {
-    std::env::var_os("RUSTYFILES_MUTE").is_some()
+    std::env::var_os("NITRO_EXPLORER_MUTE").is_some()
 }
 
 /// Whether `path` is audio / video our own player tries (Media Foundation decides in the end).
@@ -506,7 +506,7 @@ fn ensure_host_window() -> Option<HWND> {
         }
         unsafe {
             let inst = GetModuleHandleW(None).ok()?;
-            let class = w!("rustyfiles-preview-host");
+            let class = w!("nitro-explorer-preview-host");
             // CS_DBLCLKS: the picture's double click arrives as one (see WM_LBUTTONDBLCLK)
             let wc = WNDCLASSW {
                 style: windows::Win32::UI::WindowsAndMessaging::CS_DBLCLKS,
@@ -1095,7 +1095,7 @@ mod mf_tests {
         // Create a real owner window on this thread (simulating the UI thread)
         let owner_hwnd = unsafe {
             let inst = GetModuleHandleW(None).unwrap();
-            let class = w!("rustyfiles-preview-test-owner");
+            let class = w!("nitro-explorer-preview-test-owner");
             let wc = WNDCLASSW { lpfnWndProc: Some(test_wndproc), hInstance: inst.into(), lpszClassName: class, ..Default::default() };
             RegisterClassW(&wc);
             CreateWindowExW(WINDOW_EX_STYLE(0), class, w!(""), WS_OVERLAPPEDWINDOW, 40, 40, 400, 300, None, None, Some(inst.into()), None).unwrap()

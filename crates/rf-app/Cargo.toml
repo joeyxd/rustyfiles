@@ -6,11 +6,11 @@ license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "rustyfiles"
+name = "nitro-explorer"
 path = "src/main.rs"
 
 [[bin]]
-name = "directlook"
+name = "nitro-explorer-directlook"
 path = "src/bin/directlook.rs"
 
 [dependencies]

@@ -2450,7 +2450,7 @@ pub fn run(messages: Option<UnboundedReceiver<String>>, cx: &mut App) {
     }
     // (one line per start, for reading a slow sign-in from the log: see `dock::control::start_early`)
     log::info!(
-        target: "rustyfiles::start",
+        target: "nitro_explorer::start",
         "dock: its islands were opened {} ms after its process was created{}",
         rf_win::process_age_ms(),
         rf_win::explorer_age_ms().map_or(String::new(), |ms| format!(", {ms} ms after Explorer's"))

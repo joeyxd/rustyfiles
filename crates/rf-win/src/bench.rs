@@ -61,7 +61,7 @@ pub enum AppKind {
 impl AppKind {
     pub fn name(self) -> &'static str {
         match self {
-            AppKind::Rustyfiles => "rustyfiles",
+            AppKind::Rustyfiles => "nitro-explorer",
             AppKind::Explorer => "File Explorer",
             AppKind::Files => "Files",
             AppKind::FilePilot => "File Pilot",
@@ -481,7 +481,7 @@ pub fn measure_launch(app: &App, arg: &std::ffi::OsStr, title: &str, quiet: Dura
             // (the test's own, with the test's settings)
             !before.contains(&w.hwnd)
                 && if app.kind.titles_its_folder() { w.title.contains(&leaf) } else { (w.pid == child_pid || runs_exe(w.pid, &app.exe)) && big_window(w.hwnd) }
-                && (app.kind != AppKind::Rustyfiles || !app.env.iter().any(|(k, _)| k == "RUSTYFILES_MULTI_INSTANCE") || w.pid == child_pid)
+                && (app.kind != AppKind::Rustyfiles || !app.env.iter().any(|(k, _)| k == "NITRO_EXPLORER_MULTI_INSTANCE") || w.pid == child_pid)
         });
         if let Some(w) = found {
             break w;
@@ -567,7 +567,7 @@ pub fn measure_launch(app: &App, arg: &std::ffi::OsStr, title: &str, quiet: Dura
 /// "already running" measurement: ending it made every start a cold one).
 fn close(win: isize, child: &mut std::process::Child, app: &App) {
     let kind = app.kind;
-    let own_instance = app.env.iter().any(|(k, _)| k == "RUSTYFILES_MULTI_INSTANCE");
+    let own_instance = app.env.iter().any(|(k, _)| k == "NITRO_EXPLORER_MULTI_INSTANCE");
     let h = hwnd(win);
     unsafe {
         let _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0));

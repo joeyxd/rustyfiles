@@ -129,7 +129,7 @@ fn receiver() -> Option<isize> {
         std::thread::Builder::new()
             .name("rf-everything".into())
             .spawn(move || unsafe {
-                let class = w!("rustyfiles_everything_reply");
+                let class = w!("nitro-explorer_everything_reply");
                 let wc = WNDCLASSW {
                     lpfnWndProc: Some(receiver_proc),
                     hInstance: GetModuleHandleW(None).map(Into::into).unwrap_or_default(),

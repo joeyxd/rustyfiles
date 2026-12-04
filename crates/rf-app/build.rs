@@ -17,14 +17,14 @@ fn build_info() {
     let hash = git(&["rev-parse", "--short=7", "HEAD"]).unwrap_or_else(|| "unknown".into());
     let dirty = git(&["status", "--porcelain", "--untracked-files=no"]).is_some_and(|s| !s.is_empty());
     let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    let secs = if std::env::var_os("RUSTYFILES_STAMP_BUILD").is_some() {
+    let secs = if std::env::var_os("NITRO_EXPLORER_STAMP_BUILD").is_some() {
         now()
     } else {
         git(&["log", "-1", "--format=%ct"]).and_then(|s| s.parse().ok()).unwrap_or_else(now)
     };
-    println!("cargo:rustc-env=RUSTYFILES_COMMIT={hash}{}", if dirty { "+" } else { "" });
-    println!("cargo:rustc-env=RUSTYFILES_BUILT={secs}");
-    println!("cargo:rerun-if-env-changed=RUSTYFILES_STAMP_BUILD");
+    println!("cargo:rustc-env=NITRO_EXPLORER_COMMIT={hash}{}", if dirty { "+" } else { "" });
+    println!("cargo:rustc-env=NITRO_EXPLORER_BUILT={secs}");
+    println!("cargo:rerun-if-env-changed=NITRO_EXPLORER_STAMP_BUILD");
     // a new commit or a checkout rebuilds the stamp: HEAD, the branch it points at, packed refs
     // (refs live in the common dir when this is a worktree)
     if let Some(dir) = git(&["rev-parse", "--git-dir"]) {
@@ -75,7 +75,7 @@ fn main() {
     locales();
     println!("cargo:rerun-if-changed=rustyfiles.rc");
     println!("cargo:rerun-if-changed=directlook.rc");
-    println!("cargo:rerun-if-changed=assets/rustyfiles.ico");
+    println!("cargo:rerun-if-changed=../../nx/assets/icon.ico");
     println!("cargo:rerun-if-changed=assets/directlook.ico");
     // each exe gets its own name (Windows shows FileDescription in Open with / Task Manager)
     // The .rc files say 0.1.0 as a placeholder: the version resource (Task Manager, Properties →
@@ -89,9 +89,9 @@ fn main() {
         let commas = format!("{},{},{},0", nums.first().unwrap_or(&0), nums.get(1).unwrap_or(&0), nums.get(2).unwrap_or(&0));
         let out_assets = out.join("assets");
         let _ = std::fs::create_dir_all(&out_assets);
-        let _ = std::fs::copy(dir.join("assets/rustyfiles.ico"), out_assets.join("rustyfiles.ico"));
+        let _ = std::fs::copy(dir.join("../../nx/assets/icon.ico"), out_assets.join("rustyfiles.ico"));
         let _ = std::fs::copy(dir.join("assets/directlook.ico"), out_assets.join("directlook.ico"));
-        for (rc, bin) in [("rustyfiles.rc", "rustyfiles"), ("directlook.rc", "directlook")] {
+        for (rc, bin) in [("rustyfiles.rc", "nitro-explorer"), ("directlook.rc", "nitro-explorer-directlook")] {
             let text = std::fs::read_to_string(dir.join(rc)).expect("read .rc")
                 .replace("0,1,0,0", &commas)
                 .replace("\"0.1.0\"", &format!("\"{ver}\""));

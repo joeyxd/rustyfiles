@@ -11,7 +11,7 @@ name = "rf_shellguard"
 path = "src/lib.rs"
 
 [[bin]]
-name = "rustyfiles-shellguard"
+name = "nitro-explorer-shellguard"
 path = "src/main.rs"
 
 # (build time only: the version resource)

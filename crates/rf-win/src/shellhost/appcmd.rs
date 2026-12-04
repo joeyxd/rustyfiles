@@ -331,7 +331,7 @@ mod tests {
         assert_eq!(shell_of(None, r"C:\Windows"), Shell::Nobody);
         assert_eq!(shell_of(Some(&owner("explorer.exe", r"C:\Windows\explorer.exe", false)), r"C:\Windows"), Shell::Explorer);
         assert_eq!(shell_of(Some(&owner("cairodesktop.exe", r"C:\Cairo\CairoDesktop.exe", false)), r"C:\Windows"), Shell::Foreign);
-        assert_eq!(shell_of(Some(&owner("rustyfiles.exe", r"C:\x\rustyfiles.exe", true)), r"C:\Windows"), Shell::Nobody);
+        assert_eq!(shell_of(Some(&owner("nitro-explorer.exe", r"C:\x\nitro-explorer.exe", true)), r"C:\Windows"), Shell::Nobody);
         // Windows' host for Store apps, started by the guard: no shell of its own (issue 771)
         assert_eq!(shell_of(Some(&owner("ShellAppRuntime.exe", r"C:\Windows\System32\ShellAppRuntime.exe", false)), r"C:\Windows"), Shell::Nobody);
     }

@@ -136,20 +136,20 @@ pub enum Progress {
 /// `%LOCALAPPDATA%/rustyfiles/bench`: local, never the roaming settings folder (a roaming
 /// profile would carry 100 000 test files around).
 pub fn bench_dir() -> PathBuf {
-    std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from).join("rustyfiles").join("bench")
+    std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from).join("nitro-explorer").join("bench")
 }
 
 /// rustyfiles itself, started fresh with its own settings folder.
 pub fn rustyfiles_app() -> App {
-    let exe = std::env::current_exe().map(|p| p.with_file_name("rustyfiles.exe")).unwrap_or_default();
-    let cfg = bench_dir().join("rustyfiles-settings");
+    let exe = std::env::current_exe().map(|p| p.with_file_name("nitro-explorer.exe")).unwrap_or_default();
+    let cfg = bench_dir().join("nitro-explorer-settings");
     App {
         kind: AppKind::Rustyfiles,
         exe,
         env: vec![
-            ("RUSTYFILES_MULTI_INSTANCE".into(), "1".into()),
-            ("RUSTYFILES_CONFIG_DIR".into(), cfg.to_string_lossy().into_owned()),
-            ("RUSTYFILES_MUTE".into(), "1".into()),
+            ("NITRO_EXPLORER_MULTI_INSTANCE".into(), "1".into()),
+            ("NITRO_EXPLORER_CONFIG_DIR".into(), cfg.to_string_lossy().into_owned()),
+            ("NITRO_EXPLORER_MUTE".into(), "1".into()),
         ],
     }
 }
@@ -262,7 +262,7 @@ fn make_open_folder(dir: &Path, t: OpenTest, report: &dyn Fn(f32)) -> anyhow::Re
 }
 
 fn prepare_rustyfiles_settings() -> std::io::Result<()> {
-    let cfg = bench_dir().join("rustyfiles-settings");
+    let cfg = bench_dir().join("nitro-explorer-settings");
     std::fs::create_dir_all(&cfg)?;
     std::fs::write(
         cfg.join("settings.toml"),
@@ -663,9 +663,9 @@ mod live_100k {
     fn open_100k() {
         use rf_win::bench::{App, AppKind};
         let fresh = super::rustyfiles_app();
-        let others = std::process::Command::new("tasklist").args(["/FI", "IMAGENAME eq rustyfiles.exe", "/NH"]).output().map(|o| String::from_utf8_lossy(&o.stdout).contains("rustyfiles.exe")).unwrap_or(true);
+        let others = std::process::Command::new("tasklist").args(["/FI", "IMAGENAME eq nitro-explorer.exe", "/NH"]).output().map(|o| String::from_utf8_lossy(&o.stdout).contains("nitro-explorer.exe")).unwrap_or(true);
         assert!(!others, "a rustyfiles is running: the warm runs would go to it");
-        let cfg = super::bench_dir().join("rustyfiles-warm");
+        let cfg = super::bench_dir().join("nitro-explorer-warm");
         std::fs::create_dir_all(&cfg).unwrap();
         std::fs::write(cfg.join("settings.toml"), "restore_session = false
 run_in_background = true
@@ -679,7 +679,7 @@ directlook_enabled = false
         let warm = App {
             kind: AppKind::Rustyfiles,
             exe: fresh.exe.clone(),
-            env: vec![("RUSTYFILES_CONFIG_DIR".into(), cfg.to_string_lossy().into_owned()), ("RUSTYFILES_MUTE".into(), "1".into())],
+            env: vec![("NITRO_EXPLORER_CONFIG_DIR".into(), cfg.to_string_lossy().into_owned()), ("NITRO_EXPLORER_MUTE".into(), "1".into())],
         };
         let mut apps = vec![fresh, warm];
         apps.extend(rf_win::bench::detect().into_iter().filter(|a| matches!(a.kind, AppKind::Explorer | AppKind::Files)));
@@ -709,7 +709,7 @@ mod live_arke {
         use std::time::Duration;
         let cancel = std::sync::atomic::AtomicBool::new(false);
         let mut ours = super::rustyfiles_app();
-        if let Some(exe) = std::env::var_os("RF_BENCH_RUSTYFILES") {
+        if let Some(exe) = std::env::var_os("RF_BENCH_NITRO_EXPLORER") {
             ours.exe = PathBuf::from(exe);
         }
         let arke_exe = std::env::var_os("RF_BENCH_ARKE")
@@ -721,7 +721,7 @@ mod live_arke {
         super::prepare_rustyfiles_settings().unwrap();
         // rustyfiles kept running in the background with settings of its own (its pipe is named after its settings folder, so a
         // start hands the folder to this copy, never to the user's), as `live_100k`
-        let cfg = super::bench_dir().join("rustyfiles-warm");
+        let cfg = super::bench_dir().join("nitro-explorer-warm");
         std::fs::create_dir_all(&cfg).unwrap();
         std::fs::write(cfg.join("settings.toml"), "restore_session = false
 run_in_background = true
@@ -735,7 +735,7 @@ directlook_enabled = false
         let warm = App {
             kind: AppKind::Rustyfiles,
             exe: ours.exe.clone(),
-            env: vec![("RUSTYFILES_CONFIG_DIR".into(), cfg.to_string_lossy().into_owned()), ("RUSTYFILES_MUTE".into(), "1".into())],
+            env: vec![("NITRO_EXPLORER_CONFIG_DIR".into(), cfg.to_string_lossy().into_owned()), ("NITRO_EXPLORER_MUTE".into(), "1".into())],
         };
         // every process of one program (Arke's window and its shell host; the warm rustyfiles copy)
         let end_all = |exe: &std::path::Path| {
@@ -813,13 +813,13 @@ mod live_all {
         use std::time::Duration;
         let cancel = std::sync::atomic::AtomicBool::new(false);
         let mut ours = super::rustyfiles_app();
-        if let Some(exe) = std::env::var_os("RF_BENCH_RUSTYFILES") {
+        if let Some(exe) = std::env::var_os("RF_BENCH_NITRO_EXPLORER") {
             ours.exe = PathBuf::from(exe);
         }
         super::prepare_rustyfiles_settings().unwrap();
         // rustyfiles kept running in the background with settings of its own (its pipe is named after its settings folder, so a
         // start hands the folder to this copy, never to the user's), as `live_arke`
-        let cfg = super::bench_dir().join("rustyfiles-warm");
+        let cfg = super::bench_dir().join("nitro-explorer-warm");
         std::fs::create_dir_all(&cfg).unwrap();
         std::fs::write(
             cfg.join("settings.toml"),
@@ -829,7 +829,7 @@ mod live_all {
         let warm = App {
             kind: AppKind::Rustyfiles,
             exe: ours.exe.clone(),
-            env: vec![("RUSTYFILES_CONFIG_DIR".into(), cfg.to_string_lossy().into_owned()), ("RUSTYFILES_MUTE".into(), "1".into())],
+            env: vec![("NITRO_EXPLORER_CONFIG_DIR".into(), cfg.to_string_lossy().into_owned()), ("NITRO_EXPLORER_MUTE".into(), "1".into())],
         };
         let mut found = rf_win::bench::detect();
         if let Some(exe) = std::env::var_os("RF_BENCH_ARKE").map(PathBuf::from)

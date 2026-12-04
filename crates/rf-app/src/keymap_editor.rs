@@ -158,7 +158,7 @@ pub fn custom_keys(action: &str, cx: &App) -> Option<String> {
     cx.global::<crate::settings::Settings>()
         .keybindings
         .iter()
-        .find(|(_, a)| a.as_str() == action || a.strip_prefix("rustyfiles::") == Some(action))
+        .find(|(_, a)| a.as_str() == action || a.strip_prefix("nitro_explorer::") == Some(action))
         .map(|(k, _)| k.clone())
 }
 
@@ -265,7 +265,7 @@ fn conflicts_on(entries: &[(&'static str, &'static str, String)], custom: &dyn F
 pub fn reset(action: &str, cx: &mut App) {
     let action = action.to_string();
     crate::settings::update(cx, |s| {
-        s.keybindings.retain(|_, a| *a != action && a.strip_prefix("rustyfiles::") != Some(action.as_str()))
+        s.keybindings.retain(|_, a| *a != action && a.strip_prefix("nitro_explorer::") != Some(action.as_str()))
     });
     crate::actions::rebind(cx);
 }

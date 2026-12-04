@@ -225,7 +225,7 @@ pub(crate) enum DialogReg {
 /// instead, is removed. Returns whether the registration changed.
 pub(crate) fn dialog_registration(mode: DialogReg) -> anyhow::Result<bool> {
     use rf_win::dialog_reg as reg;
-    let root = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or_else(|| anyhow::anyhow!("no LOCALAPPDATA"))?).join("rustyfiles").join("dialog");
+    let root = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or_else(|| anyhow::anyhow!("no LOCALAPPDATA"))?).join("nitro-explorer").join("dialog");
     // nothing of ours registered and no copies kept: nothing to follow, and no folder is made (issue 657: the portable copy made
     // %LocalAppData%\rustyfiles at every start)
     if mode == DialogReg::Follow && !root.exists() && !reg::any_ours(reg::CLASSES) {
@@ -239,7 +239,7 @@ pub(crate) fn dialog_registration(mode: DialogReg) -> anyhow::Result<bool> {
             reg::enable(dll, reg::CLASSES)?;
             true
         }
-        (DialogReg::Enable, None) => anyhow::bail!("{} could not be copied from next to rustyfiles.exe", reg::DLL_NAME),
+        (DialogReg::Enable, None) => anyhow::bail!("{} could not be copied from next to nitro-explorer.exe", reg::DLL_NAME),
         (DialogReg::Follow, Some(dll)) => reg::point_to(dll, reg::CLASSES),
         (DialogReg::Follow, None) => false,
     };
@@ -281,7 +281,7 @@ mod dialog_copy_tests {
             let d = root.join(name);
             std::fs::create_dir_all(&d).unwrap();
             std::fs::write(d.join(rf_win::dialog_reg::DLL_NAME), b"x").unwrap();
-            std::fs::write(d.join("rustyfiles-exe.txt"), b"x").unwrap();
+            std::fs::write(d.join("nitro-explorer-exe.txt"), b"x").unwrap();
             d
         };
         let (registered, old, loaded) = (make("0.8.6-a"), make("0.8.5-b"), make("0.8.4-c"));
@@ -292,7 +292,7 @@ mod dialog_copy_tests {
         super::delete_old_copies(&root, &[upper]);
         assert!(registered.join(rf_win::dialog_reg::DLL_NAME).exists(), "the registered copy was deleted");
         assert!(!old.exists());
-        assert!(loaded.join(rf_win::dialog_reg::DLL_NAME).exists() && loaded.join("rustyfiles-exe.txt").exists());
+        assert!(loaded.join(rf_win::dialog_reg::DLL_NAME).exists() && loaded.join("nitro-explorer-exe.txt").exists());
         assert!(root.join(".lock").exists());
         drop(held);
         let _ = std::fs::remove_dir_all(&root);
@@ -310,11 +310,11 @@ fn dialog_copy(root: &std::path::Path) -> Option<String> {
     if !dst.exists() {
         std::fs::create_dir_all(&dir).ok()?;
         grant_app_packages(&dir);
-        let part = dir.join("rustyfiles_dialog.dll.part");
+        let part = dir.join("nitro_explorer_dialog.dll.part");
         std::fs::copy(&src, &part).ok()?;
         std::fs::rename(&part, &dst).ok()?;
     }
-    let _ = std::fs::write(dir.join("rustyfiles-exe.txt"), rf_win::package::launch_path(&exe).display().to_string());
+    let _ = std::fs::write(dir.join("nitro-explorer-exe.txt"), rf_win::package::launch_path(&exe).display().to_string());
     Some(dst.display().to_string())
 }
 
@@ -358,7 +358,7 @@ mod grant_tests {
         let dir = std::env::temp_dir().join(format!("rf-grant-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         super::grant_app_packages(&dir);
-        let file = dir.join("rustyfiles_dialog.dll");
+        let file = dir.join("nitro_explorer_dialog.dll");
         std::fs::write(&file, b"x").unwrap();
         // the file copied in after inherits the grant; SDDL (SIDs, not localized names):
         // AC is ALL APPLICATION PACKAGES, S-1-15-2-2 ALL RESTRICTED APPLICATION PACKAGES
@@ -541,7 +541,7 @@ pub(crate) fn log_drive_holders(letter: char) {
 }
 
 /// The variable a restarted rustyfiles is started with: the process id of the one that is ending (see [`restart`]).
-const AFTER_EXIT_ENV: &str = "RUSTYFILES_AFTER_EXIT";
+const AFTER_EXIT_ENV: &str = "NITRO_EXPLORER_AFTER_EXIT";
 
 /// Restarts rustyfiles: DirectLook and the dock are asked to stop, a new rustyfiles is started that waits for this one to end, and
 /// this one quits the usual way (settings and session written). The new one opens its last session and brings the dock and
@@ -678,7 +678,7 @@ fn shell_place_bounded(arg: &str, limit: std::time::Duration) -> Option<rf_win::
 /// was created, at the steps before the first window.
 pub(crate) fn start_mark(step: &str) {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if *ON.get_or_init(|| std::env::var_os("RUSTYFILES_TRACE_START").is_some()) {
+    if *ON.get_or_init(|| std::env::var_os("NITRO_EXPLORER_TRACE_START").is_some()) {
         eprintln!("start: {step} at {} ms", rf_win::process_age_ms());
     }
 }
@@ -722,7 +722,7 @@ pub fn main() {
     rf_win::thumbs::keep_gdiplus_alive();
     // Logs go to stderr and to rustyfiles.log in the settings folder; override the level with
     // RUST_LOG. The hybrid renderer (gpui_windows) logs its GPU/CPU switches at info level.
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,gpui_windows=info,rustyfiles::start=info"))
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,gpui_windows=info,nitro_explorer::start=info"))
         .target(env_logger::Target::Pipe(Box::new(logfile::Tee::new())))
         .format_timestamp_millis()
         .init();
@@ -735,12 +735,12 @@ pub fn main() {
     // The start at sign-in: the dock first, before anything of the app's own is prepared (see `dock::control::start_early`). One
     // line in the log says how long after Explorer this process came, so that a slow sign-in can be read from the log afterwards.
     // Not for a test copy that runs beside the real app.
-    if std::env::args().nth(1).as_deref() == Some(background::START_ARG) && std::env::var_os("RUSTYFILES_MULTI_INSTANCE").is_none() {
+    if std::env::args().nth(1).as_deref() == Some(background::START_ARG) && std::env::var_os("NITRO_EXPLORER_MULTI_INSTANCE").is_none() {
         let age = rf_win::process_age_ms();
         let started = dock::control::start_early(&settings::Settings::load());
         let after_explorer = rf_win::explorer_age_ms().map(|e| e.saturating_sub(rf_win::process_age_ms()));
         log::info!(
-            target: "rustyfiles::start",
+            target: "nitro_explorer::start",
             "sign-in start: this process was created {} after Explorer's and reached this line {age} ms later; the dock was {} at {} ms",
             after_explorer.map_or("an unknown time".to_string(), |ms| format!("{ms} ms")),
             if started { "started" } else { "not started here (off, running already, or a side process)" },
@@ -901,8 +901,8 @@ pub fn main() {
     // (nor from the switcher preview, a try-out of one window: it re-points nothing in the registry, config directory or not)
     // (nor from a portable copy while the installed one is there: those registrations are the installed copy's, discussion 1208)
     let portable_beside_installed = rf_win::portable::data_dir().is_some()
-        && std::env::var_os("LOCALAPPDATA").is_some_and(|d| std::path::Path::new(&d).join(r"rustyfiles\current\rustyfiles.exe").is_file());
-    let registers = pick.is_none() && !dock && !switcher_preview && std::env::var_os("RUSTYFILES_CONFIG_DIR").is_none() && !portable_beside_installed;
+        && std::env::var_os("LOCALAPPDATA").is_some_and(|d| std::path::Path::new(&d).join(r"nitro-explorer\current\nitro-explorer.exe").is_file());
+    let registers = pick.is_none() && !dock && !switcher_preview && std::env::var_os("NITRO_EXPLORER_CONFIG_DIR").is_none() && !portable_beside_installed;
     std::thread::spawn(move || {
         // copies opened/copied out of archives days ago, and drops from archivers a transfer never finished with
         if !dock {
@@ -957,7 +957,7 @@ pub fn main() {
     // folder opens at once; the file, if one comes, is selected in it.
     const SHELL_SELECT_WAIT: std::time::Duration = std::time::Duration::from_secs(4);
     let shell_select = match &start {
-        Some(Location::Path(dir)) if select.is_none() && std::env::var_os("RUSTYFILES_MULTI_INSTANCE").is_none() && std::env::var_os("RUSTYFILES_INSTANCE").is_none() && rf_win::default_fm::is_enabled(rf_win::default_fm::CLASSES) => {
+        Some(Location::Path(dir)) if select.is_none() && std::env::var_os("NITRO_EXPLORER_MULTI_INSTANCE").is_none() && std::env::var_os("NITRO_EXPLORER_INSTANCE").is_none() && rf_win::default_fm::is_enabled(rf_win::default_fm::CLASSES) => {
             let (tx, rx) = std::sync::mpsc::channel();
             let dir = dir.clone();
             std::thread::spawn(move || {
@@ -993,7 +993,7 @@ pub fn main() {
         _ => String::new(),
     };
     // RUSTYFILES_MULTI_INSTANCE=1 skips forwarding (automated tests run several copies).
-    let multi = std::env::var_os("RUSTYFILES_MULTI_INSTANCE").is_some() || bar_preview || dock || snip_only;
+    let multi = std::env::var_os("NITRO_EXPLORER_MULTI_INSTANCE").is_some() || bar_preview || dock || snip_only;
     // the dock is a single instance of its own group: a second `--dock` greets the first and ends; the guard lives to the end
     let dock_instance = if dock {
         match dock::acquire() {
@@ -1022,7 +1022,7 @@ pub fn main() {
             if !background_start && !no_window {
                 crate::i18n::set(settings::Settings::load().language);
                 rf_win::single_instance::notice(
-                    "rustyfiles",
+                    "nitro-explorer",
                     t!("rustyfiles zaten yönetici olarak çalışıyor ve normal açılan bir rustyfiles ona ulaşamıyor. O pencereyi kullanın ya da onu kapatıp rustyfiles'ı yeniden açın."),
                 );
             }
@@ -1190,7 +1190,7 @@ pub fn main() {
         // (not for a picker or the quick search started on their own, not for a test copy)
         // the read-only state pipe for the user's scripts, when it is on (issue 690); a test copy only when told to
         // (RUSTYFILES_STATE_API=1): its pipe would take the user's name from the real app
-        if pick.is_none() && !quick_search && (std::env::var_os("RUSTYFILES_CONFIG_DIR").is_none() || std::env::var_os("RUSTYFILES_STATE_API").is_some()) {
+        if pick.is_none() && !quick_search && (std::env::var_os("NITRO_EXPLORER_CONFIG_DIR").is_none() || std::env::var_os("NITRO_EXPLORER_STATE_API").is_some()) {
             let on = cx.global::<settings::Settings>().state_api;
             state_api::apply(on, cx);
         }
@@ -1207,11 +1207,11 @@ pub fn main() {
             addons_page::start_checks(cx);
         }
         // HyperDownload's browser registration, when an older rustyfiles wrote it without an extension id this one knows
-        if std::env::var_os("RUSTYFILES_MULTI_INSTANCE").is_none() && !bar_preview {
+        if std::env::var_os("NITRO_EXPLORER_MULTI_INSTANCE").is_none() && !bar_preview {
             let _ = std::thread::Builder::new().name("hd-host".into()).spawn(hyperdownload::refresh_host_if_stale);
         }
         // DirectLook ayrı süreç: önceden başlatılır ki ilk Boşluk beklemesin (testlerde değil)
-        if cx.global::<settings::Settings>().directlook_enabled && std::env::var_os("RUSTYFILES_MULTI_INSTANCE").is_none() && !bar_preview {
+        if cx.global::<settings::Settings>().directlook_enabled && std::env::var_os("NITRO_EXPLORER_MULTI_INSTANCE").is_none() && !bar_preview {
             look::ipc::send(look::ipc::Msg::Wake, true);
         }
         // "Safely remove" / eject: let go of a drive when Windows asks (see rf_win::removal)

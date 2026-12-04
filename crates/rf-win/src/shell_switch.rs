@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 const WINLOGON: &str = r"Software\Microsoft\Windows NT\CurrentVersion\Winlogon";
 
 /// The guard's file name, next to rustyfiles.exe in an installed copy.
-pub const GUARD_FILE: &str = "rustyfiles-shellguard.exe";
+pub const GUARD_FILE: &str = "nitro-explorer-shellguard.exe";
 
 /// The guard next to `exe` (rustyfiles.exe), when there is one: a build without it (a development build) cannot offer the switch.
 pub fn guard_next_to(exe: &Path) -> Option<PathBuf> {
@@ -112,8 +112,8 @@ mod tests {
 
     #[test]
     fn a_shell_value_is_ours_when_it_names_the_guard_wherever_it_was_installed() {
-        assert!(is_ours(r#""C:\Users\Me\AppData\Local\rustyfiles\current\rustyfiles-shellguard.exe""#));
-        assert!(is_ours(r"D:\Apps\RUSTYFILES-SHELLGUARD.EXE"));
+        assert!(is_ours(r#""C:\Users\Me\AppData\Local\nitro-explorer\current\nitro-explorer-shellguard.exe""#));
+        assert!(is_ours(r"D:\Apps\nitro-explorer-shellguard.exe"));
         assert!(!is_ours("explorer.exe"));
         assert!(!is_ours(r"C:\Program Files\OtherShell\shell.exe"));
     }
@@ -127,10 +127,10 @@ mod tests {
 
     #[test]
     fn the_value_is_the_guard_in_quotes_and_is_recognised_either_way() {
-        let g = Path::new(r"C:\Users\Me\AppData\Local\rustyfiles\current\rustyfiles-shellguard.exe");
-        assert_eq!(value_for(g), r#""C:\Users\Me\AppData\Local\rustyfiles\current\rustyfiles-shellguard.exe""#);
+        let g = Path::new(r"C:\Users\Me\AppData\Local\nitro-explorer\current\nitro-explorer-shellguard.exe");
+        assert_eq!(value_for(g), r#""C:\Users\Me\AppData\Local\nitro-explorer\current\nitro-explorer-shellguard.exe""#);
         assert!(names_guard(&value_for(g), g));
-        assert!(names_guard(r"c:\users\me\appdata\local\rustyfiles\current\RUSTYFILES-SHELLGUARD.EXE", g));
+        assert!(names_guard(r"c:\users\me\appdata\local\nitro-explorer\current\nitro-explorer-shellguard.exe", g));
         assert!(!names_guard("explorer.exe", g));
     }
 }

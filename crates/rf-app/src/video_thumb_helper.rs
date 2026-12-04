@@ -119,7 +119,7 @@ fn make(converters: &mut HashMap<usize, Converter>, path: &Path, size: u32) -> O
 /// `normal` or `background` (Windows' background mode) instead, for measuring the choice.
 fn lower_priority() {
     use windows::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, GetCurrentProcess, PROCESS_MODE_BACKGROUND_BEGIN, SetPriorityClass};
-    let how = std::env::var("RUSTYFILES_VIDEO_PRIORITY").unwrap_or_default();
+    let how = std::env::var("NITRO_EXPLORER_VIDEO_PRIORITY").unwrap_or_default();
     unsafe {
         let _ = match how.trim() {
             "normal" => return,
@@ -134,7 +134,7 @@ fn low_gpu_priority(device: &windows::Win32::Graphics::Direct3D11::ID3D11Device)
     use windows::Win32::Graphics::Dxgi::IDXGIDevice;
     use windows::core::Interface;
     // (`RUSTYFILES_VIDEO_GPU=normal`: left as it is, for measuring the choice)
-    if std::env::var("RUSTYFILES_VIDEO_GPU").is_ok_and(|v| v.trim() == "normal") {
+    if std::env::var("NITRO_EXPLORER_VIDEO_GPU").is_ok_and(|v| v.trim() == "normal") {
         return;
     }
     if let Ok(dxgi) = device.cast::<IDXGIDevice>() {

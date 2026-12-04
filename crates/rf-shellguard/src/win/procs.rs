@@ -257,7 +257,7 @@ impl Processes for RealProcesses {
         let ev = unsafe { CreateEventW(None, true, false, PCWSTR(name.as_ptr())) }.map_err(|e| format!("the ready event: {e}"))?;
         self.ready = Some(ev.0 as isize);
         let mut cmd = Command::new(&launch.exe);
-        cmd.args(&launch.args).env("RUSTYFILES_SHELL_READY_EVENT", &launch.ready_event).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        cmd.args(&launch.args).env("NITRO_EXPLORER_SHELL_READY_EVENT", &launch.ready_event).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         if self.no_window {
             cmd.creation_flags(CREATE_NO_WINDOW);
         }
@@ -387,7 +387,7 @@ impl Processes for RealProcesses {
         // the Store apps' host the guard started at sign-in holds the shell window, and Explorer would not take the desktop over
         // (issue 812); not for a stand-in, whose runs know nothing of it
         if self.explorer_stand_in.is_none() && end_shell_app_runtime() {
-            eprintln!("rustyfiles-shellguard: ended ShellAppRuntime, which held the shell window, so Explorer can take the desktop");
+            eprintln!("nitro-explorer-shellguard: ended ShellAppRuntime, which held the shell window, so Explorer can take the desktop");
         }
         let mut cmd = Command::new(&path);
         cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());

@@ -118,7 +118,7 @@ pub fn is_same_display(logical: (f32, f32, f32, f32), m: &MonitorInfo) -> bool {
 }
 
 /// The environment variable that says a test copy really means the user's real Desktop (see [`real_desktop_guard`]).
-pub const ENV_REAL_DESKTOP: &str = "RUSTYFILES_COVER_REAL_DESKTOP";
+pub const ENV_REAL_DESKTOP: &str = "NITRO_EXPLORER_COVER_REAL_DESKTOP";
 
 /// Why the real Desktop must not be writable in this start, or `None` when it may be. Cover mode writes to the user's own Desktop
 /// (rename, delete, paste), which is right for the product and wrong for a test copy that only failed to say which scratch folder
@@ -133,11 +133,11 @@ pub fn real_desktop_guard(desktop_dir_given: bool, config_dir_set: bool, env_nam
     let own = super::desktop::args::ENV_DIR;
     if let Some(stray) = env_names.iter().find(|n| {
         let up = n.to_ascii_uppercase();
-        up.starts_with("RUSTYFILES_DESKTOP") && up != own
+        up.starts_with("NITRO_EXPLORER_DESKTOP") && up != own
     }) {
         return Some(format!("{stray} is set but the variable that is read is {own}"));
     }
-    config_dir_set.then(|| format!("RUSTYFILES_CONFIG_DIR is set (a test copy) and {own} is not"))
+    config_dir_set.then(|| format!("NITRO_EXPLORER_CONFIG_DIR is set (a test copy) and {own} is not"))
 }
 
 /// The dock's "nothing left to show" rule: every window that is open is a panel's or a cover window. Pure, over any kind of id.
@@ -359,7 +359,7 @@ fn start(cx: &mut App) {
     // unless this looks like a test copy that was meant to use a scratch folder and was not given one right
     let env_dir = std::env::var(super::desktop::args::ENV_DIR).ok();
     let names: Vec<String> = std::env::vars_os().filter_map(|(k, _)| k.into_string().ok()).collect();
-    let config_dir_set = std::env::var_os("RUSTYFILES_CONFIG_DIR").is_some_and(|d| !d.is_empty());
+    let config_dir_set = std::env::var_os("NITRO_EXPLORER_CONFIG_DIR").is_some_and(|d| !d.is_empty());
     let real_ok = std::env::var_os(ENV_REAL_DESKTOP).is_some_and(|v| v == "1");
     let guard = real_desktop_guard(env_dir.as_deref().is_some_and(|d| !d.trim().is_empty()), config_dir_set, &names, real_ok);
     if let Some(why) = &guard {
@@ -726,18 +726,18 @@ mod tests {
         // an ordinary start of the product: writable
         assert_eq!(guard(false, false, &names(&["PATH", "USERNAME"]), false), None);
         // the scratch variable has a value: the scratch rules decide
-        assert_eq!(guard(true, true, &names(&["RUSTYFILES_DESKTOP_DIR"]), false), None);
+        assert_eq!(guard(true, true, &names(&["NITRO_EXPLORER_DESKTOP_DIR"]), false), None);
         // a test copy (its own config folder) with no scratch folder: protected
         assert!(guard(false, true, &names(&["PATH"]), false).is_some());
         // a misspelt name, with or without a test config
-        for typo in ["RUSTYFILES_DESKTOPDIR", "rustyfiles_desktop_folder", "RUSTYFILES_DESKTOP_DIRR"] {
+        for typo in ["NITRO_EXPLORER_DESKTOPDIR", "nitro_explorer_desktop_folder", "NITRO_EXPLORER_DESKTOP_DIRR"] {
             assert!(guard(false, false, &names(&[typo]), false).is_some(), "{typo}");
         }
         // the right name alone (set but empty, so not "given") is not a typo
-        assert_eq!(guard(false, false, &names(&["RUSTYFILES_DESKTOP_DIR"]), false), None);
+        assert_eq!(guard(false, false, &names(&["NITRO_EXPLORER_DESKTOP_DIR"]), false), None);
         // the explicit yes
-        assert_eq!(guard(false, true, &names(&["RUSTYFILES_DESKTOPDIR"]), true), None);
-        assert!(!super::ENV_REAL_DESKTOP.to_ascii_uppercase().starts_with("RUSTYFILES_DESKTOP"), "the explicit switch is not caught by the typo rule");
+        assert_eq!(guard(false, true, &names(&["NITRO_EXPLORER_DESKTOPDIR"]), true), None);
+        assert!(!super::ENV_REAL_DESKTOP.to_ascii_uppercase().starts_with("NITRO_EXPLORER_DESKTOP"), "the explicit switch is not caught by the typo rule");
     }
 
     #[test]

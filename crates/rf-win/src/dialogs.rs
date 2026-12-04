@@ -70,7 +70,7 @@ pub fn pick(owner: HWND, title: &str, kind: Pick<'_>) -> Option<PathBuf> {
 }
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const RUN_VALUE: &str = "rustyfiles";
+const RUN_VALUE: &str = "nitro-explorer";
 
 /// Whether the app starts with Windows (HKCU Run entry, no admin rights needed).
 pub fn starts_with_windows() -> bool {
@@ -99,7 +99,7 @@ pub fn set_start_with_windows(exe: &Path, on: bool) -> windows::core::Result<()>
 
 /// The sign-in task's name: one per user (the root folder of the Task Scheduler is shared by every account of the PC).
 fn sign_in_task_name() -> String {
-    format!("rustyfiles start ({})", std::env::var("USERNAME").unwrap_or_default())
+    format!("nitro-explorer start ({})", std::env::var("USERNAME").unwrap_or_default())
 }
 
 fn xml_escape(s: &str) -> String {
@@ -113,7 +113,7 @@ fn sign_in_task_xml(exe: &Path, user: &str) -> String {
     format!(
         r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>Starts rustyfiles when you sign in, without the delay of Windows' start-up list, so the Dock is there first. Made and removed by Settings in rustyfiles (Start with Windows).</Description></RegistrationInfo>
+  <RegistrationInfo><Description>Starts Nitro Explorer when you sign in, without the delay of Windows' start-up list, so the Dock is there first. Made and removed by Settings in Nitro Explorer (Start with Windows).</Description></RegistrationInfo>
   <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId></LogonTrigger></Triggers>
   <Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings>
@@ -155,7 +155,7 @@ pub fn set_sign_in_task(exe: &Path, on: bool) -> std::io::Result<()> {
     for u in sign_in_task_xml(exe, &user).encode_utf16() {
         bytes.extend_from_slice(&u.to_le_bytes());
     }
-    let file = std::env::temp_dir().join(format!("rustyfiles-sign-in-task-{}.xml", std::process::id()));
+    let file = std::env::temp_dir().join(format!("nitro-explorer-sign-in-task-{}.xml", std::process::id()));
     std::fs::write(&file, &bytes)?;
     let out = std::process::Command::new(&schtasks).args(["/Create", "/TN", &name, "/XML"]).arg(&file).arg("/F").creation_flags(CREATE_NO_WINDOW).output();
     let _ = std::fs::remove_file(&file);

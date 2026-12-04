@@ -41,7 +41,7 @@ pub fn store_update_available() -> anyhow::Result<bool> {
 /// changes with every Store update, and other programs may not start an exe there by its path. Anything else: `exe` itself.
 pub fn launch_path(exe: &std::path::Path) -> std::path::PathBuf {
     if is_packaged()
-        && let Some(alias) = std::env::var_os("LOCALAPPDATA").map(|d| std::path::PathBuf::from(d).join("Microsoft").join("WindowsApps").join("rustyfiles.exe"))
+        && let Some(alias) = std::env::var_os("LOCALAPPDATA").map(|d| std::path::PathBuf::from(d).join("Microsoft").join("WindowsApps").join("nitro-explorer.exe"))
         && alias.exists()
     {
         return alias;

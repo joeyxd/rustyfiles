@@ -933,7 +933,7 @@ unsafe fn other_bar_window(system: windows::Win32::Foundation::HWND) -> Option<i
     use windows::core::w;
     unsafe {
         let hinst = GetModuleHandleW(None).ok()?;
-        let class = w!("RustyfilesDockBand");
+        let class = w!("NitroExplorerDockBand");
         let wc = WNDCLASSEXW { cbSize: size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(other_bar_proc), hInstance: hinst.into(), lpszClassName: class, ..Default::default() };
         // (registered again for every window: that failing the second time is fine)
         RegisterClassExW(&wc);
@@ -990,7 +990,7 @@ fn run(ctx: Box<Ctx>, tx: std::sync::mpsc::Sender<Result<isize, String>>) {
                 return;
             }
         };
-        let class = w!("RustyfilesDockSystem");
+        let class = w!("NitroExplorerDockSystem");
         let wc = WNDCLASSEXW { cbSize: size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(wndproc), hInstance: hinst.into(), lpszClassName: class, ..Default::default() };
         // a second DockSystem in the same process registers the same class again: that failing is fine
         RegisterClassExW(&wc);

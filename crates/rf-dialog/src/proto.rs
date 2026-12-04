@@ -82,10 +82,10 @@ pub struct Response {
 /// writes it from its settings (`Settings::dialog_windows_apps`); the DLL, loaded in the app that asks, only reads it. A test
 /// copy (`RUSTYFILES_CONFIG_DIR`) keeps its own.
 pub fn windows_apps_path() -> Option<std::path::PathBuf> {
-    if let Some(dir) = std::env::var_os("RUSTYFILES_CONFIG_DIR") {
+    if let Some(dir) = std::env::var_os("NITRO_EXPLORER_CONFIG_DIR") {
         return Some(std::path::PathBuf::from(dir).join(WINDOWS_APPS_FILE));
     }
-    std::env::var_os("LOCALAPPDATA").map(|base| std::path::PathBuf::from(base).join("rustyfiles").join(WINDOWS_APPS_FILE))
+    std::env::var_os("LOCALAPPDATA").map(|base| std::path::PathBuf::from(base).join("nitro-explorer").join(WINDOWS_APPS_FILE))
 }
 
 pub const WINDOWS_APPS_FILE: &str = "dialog-windows-apps.txt";

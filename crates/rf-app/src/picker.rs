@@ -14,7 +14,7 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rf_core::Location;
-use rustyfiles_dialog::proto::{Mode, Request, Response, first_ext, read_msg, write_msg};
+use nitro_explorer_dialog::proto::{Mode, Request, Response, first_ext, read_msg, write_msg};
 
 use crate::folder_view::FolderView;
 use crate::t;
@@ -90,7 +90,7 @@ impl Drop for PickSession {
 /// Anything else is not opened (a private security report: `--pick \\host\share\x` opened a file on another PC, sending it this user's
 /// credentials, and any local path could be opened).
 fn is_pick_pipe(pipe: &str) -> bool {
-    const PREFIX: &str = r"\\.\pipe\rustyfiles-pick-";
+    const PREFIX: &str = r"\\.\pipe\nitro-explorer-pick-";
     pipe.len() > PREFIX.len()
         && pipe.len() < 200
         && pipe[..PREFIX.len()].eq_ignore_ascii_case(PREFIX)
@@ -139,14 +139,14 @@ pub(crate) fn folder_choice(takes: bool, sel: &[(PathBuf, bool)], typed: &str, d
 /// Writes `Settings::dialog_windows_apps` to the file the dialog DLL reads (issue 371). Off the interface's thread.
 pub(crate) fn mirror_windows_apps(apps: Vec<String>) {
     std::thread::spawn(move || {
-        let Some(path) = rustyfiles_dialog::proto::windows_apps_path() else { return };
+        let Some(path) = nitro_explorer_dialog::proto::windows_apps_path() else { return };
         if apps.is_empty() && !path.exists() {
             return;
         }
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        if let Err(e) = std::fs::write(&path, rustyfiles_dialog::proto::windows_apps_text(&apps)) {
+        if let Err(e) = std::fs::write(&path, nitro_explorer_dialog::proto::windows_apps_text(&apps)) {
             log::warn!("dialog app list: {e}");
         }
     });
@@ -321,10 +321,10 @@ fn uia_place(s: &PickSession, part: rf_win::picker_uia::PickerPart) -> impl Into
 mod size_tests {
     #[test]
     fn only_a_dialogs_pipe_is_opened() {
-        assert!(super::is_pick_pipe(r"\\.\pipe\rustyfiles-pick-1234-0-0123456789abcdef0123456789abcdef"));
+        assert!(super::is_pick_pipe(r"\\.\pipe\nitro-explorer-pick-1234-0-0123456789abcdef0123456789abcdef"));
         assert!(!super::is_pick_pipe(r"\\host\share\x"));
         assert!(!super::is_pick_pipe(r"C:\Users\me\secret.txt"));
-        assert!(!super::is_pick_pipe(r"\\.\pipe\rustyfiles-pick-..\x"));
+        assert!(!super::is_pick_pipe(r"\\.\pipe\nitro-explorer-pick-..\x"));
         assert!(!super::is_pick_pipe(r"\\.\pipe\other"));
     }
 
@@ -1197,7 +1197,7 @@ mod tests {
     #[test]
     fn address_file_action_handles_open_save_and_folder_modes() {
         use super::{AddressFileAction, address_file_action};
-        use rustyfiles_dialog::proto::Mode;
+        use nitro_explorer_dialog::proto::Mode;
 
         let xpi = PathBuf::from(r"C:\Users\tb\Documents\firefox-extensions\Picket Domain Router-2.0.3.xpi");
         let zip = PathBuf::from(r"C:\Users\tb\archive.zip");
@@ -1223,7 +1223,7 @@ mod tests {
 fn dialog_log(line: &str) {
     use std::io::Write;
     let Some(dir) = std::env::var_os("LOCALAPPDATA") else { return };
-    let path = PathBuf::from(dir).join("rustyfiles").join("dialog.log");
+    let path = PathBuf::from(dir).join("nitro-explorer").join("dialog.log");
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(&path) {
         let _ = writeln!(f, "{secs} rustyfiles[{}] app {} {line}", std::process::id(), env!("CARGO_PKG_VERSION"));
@@ -1233,7 +1233,7 @@ fn dialog_log(line: &str) {
 #[cfg(test)]
 mod start_folder_tests {
     use super::{finished_folder, start_folders};
-    use rustyfiles_dialog::proto::{Mode, Request};
+    use nitro_explorer_dialog::proto::{Mode, Request};
     use std::path::PathBuf;
 
     fn req(folder: Option<&str>, from_app: Option<bool>) -> Request {

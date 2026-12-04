@@ -23,7 +23,7 @@ pub fn error() {
 /// asynchronously. This is the preview chime Windows' own volume slider plays; it stays silent when Default Beep is mapped to none
 /// or when `RUSTYFILES_MUTE` is set.
 pub fn default_beep() {
-    if std::env::var_os("RUSTYFILES_MUTE").is_some() {
+    if std::env::var_os("NITRO_EXPLORER_MUTE").is_some() {
         return;
     }
     use windows::Win32::Media::Audio::{PlaySoundW, SND_ALIAS, SND_ASYNC, SND_NODEFAULT, SND_SYSTEM};

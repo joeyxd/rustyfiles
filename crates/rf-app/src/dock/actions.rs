@@ -22,7 +22,7 @@ pub(crate) fn run_rustyfiles(args: Vec<String>) {
         let exe = match std::env::current_exe() {
             Ok(e) => e,
             Err(e) => {
-                log::warn!("dock: cannot find rustyfiles.exe: {e}");
+                log::warn!("dock: cannot find nitro-explorer.exe: {e}");
                 return;
             }
         };

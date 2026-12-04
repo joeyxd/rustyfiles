@@ -31,7 +31,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 
-const CLASS: PCWSTR = w!("rustyfiles.CornerPatch");
+const CLASS: PCWSTR = w!("nitro-explorer.CornerPatch");
 
 #[derive(Clone, Copy)]
 struct Patch {

@@ -129,7 +129,7 @@ mod live {
         let _ = std::fs::remove_dir_all(&dir);
 
         let exe = std::env::current_exe().unwrap();
-        let name = format!("rustyfiles start ({})", std::env::var("USERNAME").unwrap_or_default());
+        let name = format!("nitro-explorer start ({})", std::env::var("USERNAME").unwrap_or_default());
         let query = || std::process::Command::new("schtasks").args(["/Query", "/TN", &name]).output().map(|o| o.status.success()).unwrap_or(false);
         crate::dialogs::set_sign_in_task(&exe, true).expect("made without administrator rights");
         assert!(query(), "the task is there");

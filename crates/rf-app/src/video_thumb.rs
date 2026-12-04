@@ -375,13 +375,13 @@ fn pool() -> &'static Pool {
 
 /// How many helpers: `PERMITS`, or `RUSTYFILES_VIDEO_HELPERS` (1 to 4) for measuring the choice (see `notes/tools`).
 fn helpers() -> usize {
-    std::env::var("RUSTYFILES_VIDEO_HELPERS").ok().and_then(|v| v.trim().parse::<usize>().ok()).map_or(PERMITS, |n| n.clamp(1, 4))
+    std::env::var("NITRO_EXPLORER_VIDEO_HELPERS").ok().and_then(|v| v.trim().parse::<usize>().ok()).map_or(PERMITS, |n| n.clamp(1, 4))
 }
 
 /// `RUSTYFILES_VIDEO_TRACE=1`: each video thumbnail made says on stderr when it was ready, for measuring a folder's time.
 fn trace(ok: bool) {
     static ON: OnceLock<bool> = OnceLock::new();
-    if *ON.get_or_init(|| std::env::var_os("RUSTYFILES_VIDEO_TRACE").is_some()) {
+    if *ON.get_or_init(|| std::env::var_os("NITRO_EXPLORER_VIDEO_TRACE").is_some()) {
         eprintln!("vthumb {} at {} ms", if ok { "made" } else { "none" }, rf_win::process_age_ms());
     }
 }

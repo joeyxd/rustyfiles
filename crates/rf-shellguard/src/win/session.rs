@@ -27,11 +27,11 @@ pub struct Names {
 
 impl Names {
     pub fn real() -> Names {
-        Names { shell_ready: "ShellReadyEvent".into(), escape: "Local\\rustyfiles-shellguard-escape".into() }
+        Names { shell_ready: "ShellReadyEvent".into(), escape: "Local\\nitro-explorer-shellguard-escape".into() }
     }
 
     pub fn test() -> Names {
-        Names { shell_ready: "Local\\rustyfiles-test-ShellReadyEvent".into(), escape: "Local\\rustyfiles-test-shellguard-escape".into() }
+        Names { shell_ready: "Local\\nitro-explorer-test-ShellReadyEvent".into(), escape: "Local\\nitro-explorer-test-shellguard-escape".into() }
     }
 }
 
