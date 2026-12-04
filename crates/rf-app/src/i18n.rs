@@ -336,8 +336,52 @@ fn lookup(key: &str) -> Option<&'static str> {
     }
 }
 
-/// Translates a Turkish literal. Missing entries fall back to English, then to the Turkish text.
+// nx: Nitro Explorer shows its own name wherever a text says "rustyfiles", in every language (the four entry points below).
+fn nx_text(s: &str) -> Option<String> {
+    if !s.as_bytes().windows(10).any(|w| w.eq_ignore_ascii_case(b"rustyfiles")) {
+        return None;
+    }
+    let mut out = s.replace("RUSTYFILES_", "NITRO_EXPLORER_");
+    for (from, to) in [("rustyfiles.", "nitro-explorer."), ("rustyfiles-", "nitro-explorer-"), ("rustyfiles_", "nitro_explorer_")] {
+        out = out.replace(from, to);
+    }
+    let (lower, mut at, mut named) = (out.to_ascii_lowercase(), 0, String::new());
+    while let Some(i) = lower[at..].find("rustyfiles") {
+        named += &out[at..at + i];
+        named += "Nitro Explorer";
+        at += i + 10;
+    }
+    Some(named + &out[at..])
+}
+
+fn nx_static(s: &'static str) -> &'static str {
+    static NAMED: LazyLock<parking_lot::Mutex<HashMap<&'static str, &'static str>>> = LazyLock::new(Default::default);
+    match nx_text(s) {
+        None => s,
+        Some(text) => *NAMED.lock().entry(s).or_insert_with(|| Box::leak(text.into_boxed_str())),
+    }
+}
+
 pub fn t(tr: &'static str) -> &'static str {
+    nx_static(t_upstream(tr))
+}
+
+pub fn t_tip(tr: &'static str) -> String {
+    let s = t_tip_upstream(tr);
+    nx_text(&s).unwrap_or(s)
+}
+
+pub fn tx(tr: &'static str, en: &'static str) -> &'static str {
+    nx_static(tx_upstream(tr, en))
+}
+
+pub fn td(s: &str) -> String {
+    let shown = td_upstream(s);
+    nx_text(&shown).unwrap_or(shown)
+}
+
+/// Translates a Turkish literal. Missing entries fall back to English, then to the Turkish text.
+fn t_upstream(tr: &'static str) -> &'static str {
     if is_tr() {
         return tr;
     }
@@ -353,7 +397,7 @@ pub fn t(tr: &'static str) -> &'static str {
 /// [`t`] for a tooltip with its key at the end ("Geri al  (Ctrl+Z)"): a language that has no entry for the whole text gets the
 /// words translated on their own and the key as it is, instead of the Turkish text (issue 415: Undo and Redo's buttons said
 /// "Geri al" in Polish).
-pub fn t_tip(tr: &'static str) -> String {
+fn t_tip_upstream(tr: &'static str) -> String {
     if is_tr() {
         return tr.to_string();
     }
@@ -368,7 +412,7 @@ pub fn t_tip(tr: &'static str) -> String {
 
 /// Inline pair for the rare Turkish word that needs two different English translations
 /// (e.g. "Açık" = "Light" theme vs "On" toggle). Other languages key it by the English text.
-pub fn tx(tr: &'static str, en: &'static str) -> &'static str {
+fn tx_upstream(tr: &'static str, en: &'static str) -> &'static str {
     match active() {
         Lang::Tr | Lang::System => tr,
         Lang::En => en,
@@ -385,7 +429,7 @@ fn coded(s: &str) -> Option<(&str, &str)> {
     (!head.is_empty() && !code.is_empty() && code.chars().all(|c| c.is_ascii_digit() || c == '-')).then_some((head, code))
 }
 
-pub fn td(s: &str) -> String {
+fn td_upstream(s: &str) -> String {
     if is_tr() {
         return s.to_string();
     }
@@ -502,7 +546,7 @@ mod tests {
         // One test mutates the global language; keep everything in it.
         set(Lang::Tr);
         for (tr, _) in crate::i18n_en::EN {
-            assert_eq!(t(tr), *tr);
+            assert_eq!(t(tr), nx_text(tr).as_deref().unwrap_or(tr)); // nx: the product name is the one change
         }
         assert_eq!(items(1), "1 öğe");
         assert_eq!(pct(53.), "%53");
