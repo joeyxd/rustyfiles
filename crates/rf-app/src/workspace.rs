@@ -11709,7 +11709,7 @@ impl Render for Workspace {
         let prefs = cx.global::<crate::settings::Settings>();
         let (backdrop, tint, bg_image, bg_opacity, show_toolbar, show_statusbar) = (
             prefs.backdrop_in_use(),
-            prefs.tint,
+            crate::nx_look::tint().or(prefs.tint),
             prefs.background_image.clone(),
             prefs.background_opacity,
             prefs.show_toolbar,

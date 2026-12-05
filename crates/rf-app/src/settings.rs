@@ -80,8 +80,9 @@ impl SettingsExt for Settings {
         SCROLLBAR_ALWAYS.store(self.scrollbar_always, Ordering::Relaxed);
         DOCK_HYPERTASK.store(self.dock_hypertask, Ordering::Relaxed);
         // HyperGlass: the engine redraws every glass window once when the look changes, and does nothing for the same look again
-        HG_SURFACE.store(self.hg_surface.min(100), Ordering::Relaxed);
-        rf_win::glass::set_look(self.hyperglass_look());
+        crate::nx_look::bind_surface(&HG_SURFACE);
+        HG_SURFACE.store(crate::nx_look::surface(self.hg_surface.min(100)), Ordering::Relaxed);
+        rf_win::glass::set_look(crate::nx_look::glass_look(self.hyperglass_look()));
         rf_win::glass::set_flat_maximized(self.hg_flat_maximized);
         if crate::background::DOCK_PROCESS.load(Ordering::Relaxed) {
             rf_win::glass::set_tint_opacity_override(self.dock_opacity.map(|v| f32::from(v.min(100)) / 100.0));

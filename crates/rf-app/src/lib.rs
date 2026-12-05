@@ -87,6 +87,7 @@ mod emoji_panel;
 #[cfg(windows)]
 mod glass_watch;
 mod liquid;
+mod nx_look;
 mod layout_panel;
 mod git_ui;
 mod prompt;
@@ -1916,6 +1917,9 @@ pub fn main() {
         if !promotable_primary && pick.is_none() && !quick_search && std::env::var_os("NITRO_EXPLORER_STATE_API").is_some() {
             let on = cx.global::<settings::Settings>().state_api;
             state_api::apply(on, cx);
+        }
+        if pick.is_none() && !quick_search {
+            nx_look::start(cx);
         }
         // updates from GitHub Releases (installed copies only)
         installer::set_update_channel(cx.global::<settings::Settings>().beta_updates);
