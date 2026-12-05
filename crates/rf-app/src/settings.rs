@@ -2442,8 +2442,9 @@ impl Settings {
         ANIM.store(if dock_still { AnimPref::Off as u8 } else { self.animations as u8 }, Ordering::Relaxed);
         SCROLLBAR_ALWAYS.store(self.scrollbar_always, Ordering::Relaxed);
         // HyperGlass: the engine redraws every glass window once when the look changes, and does nothing for the same look again
-        HG_SURFACE.store(self.hg_surface.min(100), Ordering::Relaxed);
-        rf_win::glass::set_look(self.hyperglass_look());
+        crate::nx_look::bind_surface(&HG_SURFACE);
+        HG_SURFACE.store(crate::nx_look::surface(self.hg_surface.min(100)), Ordering::Relaxed);
+        rf_win::glass::set_look(crate::nx_look::glass_look(self.hyperglass_look()));
         rf_win::glass::set_freeze_when_behind(self.hg_freeze_behind);
         gpui_windows::SMOOTH_SCROLL.store(self.smooth_scroll, Ordering::Relaxed);
         WINDOWS_FILE_EXPLORER_THEME.store(self.windows_file_explorer_theme, Ordering::Relaxed);
