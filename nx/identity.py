@@ -3,6 +3,7 @@
 
     python nx/identity.py            apply every rule
     python nx/identity.py --check    count only, write nothing
+    python identity.py --root DIR    work on DIR instead of this repo (nx/sync.py runs the newest copy this way)
 
 Each rule names files (fnmatch globs on the repo-relative path; `*` also crosses folders), an old text (exact, or a regex),
 a new text and the expected number of matches ("3" exact, "3+" at least 3). All rules are counted first, in order, on
@@ -36,7 +37,8 @@ class Rule:
         self.expected = int(str(count).rstrip("+"))
         if not regex and old in new:
             raise ValueError(f"rule {name!r}: the new text contains the old one, a second run would apply it again")
-        self.pattern = re.compile(old.encode() if regex else re.escape(old.encode()))
+        # MULTILINE: a code rule first searches the whole file, where ^ and $ must still mean a line's start and end.
+        self.pattern = re.compile(old.encode(), re.MULTILINE) if regex else re.compile(re.escape(old.encode()))
         self.replacement = new.encode()
 
     def sub(self, data):
@@ -131,6 +133,7 @@ RULES = [
     # --- program, companions, resources
     text("bin name: rf-app", APP_TOML, 'name = "rustyfiles"', 'name = "nitro-explorer"', 1),
     text("bin name: directlook", APP_TOML, 'name = "directlook"', 'name = "nitro-explorer-directlook"', 1),
+    text("bin name: admin helper", "crates/rf-elevate/Cargo.toml", 'name = "rustyfiles-elevated"', 'name = "nitro-explorer-elevated"', 1),
     text("bin name: shellguard", "crates/rf-shellguard/Cargo.toml", 'name = "rustyfiles-shellguard"', 'name = "nitro-explorer-shellguard"', 1),
     text("lib name: dialog DLL", DLG, 'name = "rustyfiles_dialog"', 'name = "nitro_explorer_dialog"', 1),
     code("dialog crate path and DLL file", "rustyfiles_dialog", "nitro_explorer_dialog", "8+"),
@@ -155,7 +158,7 @@ RULES = [
     code("display: speed test chip", '"bench-app-rf", "rustyfiles"', '"bench-app-rf", "Nitro Explorer"', 1),
     code("display: About card title", r'"rustyfiles",(?=\r?$)', '"Nitro Explorer",', 1, globs="crates/rf-app/src/settings_view.rs", regex=True),
     text("display: About copy version", "crates/rf-app/src/settings_view.rs", 'format!("rustyfiles {ver}")', 'format!("Nitro Explorer {ver}")', 1),
-    code("display: window title", "— rustyfiles\"", "— Nitro Explorer\"", 1),
+    code("display: window title", '{} - rustyfiles"', '{} - Nitro Explorer"', 1),
     code("display: bar preview title", '"rustyfiles bar (preview)"', '"Nitro Explorer bar (preview)"', 1),
     code("display: notification title", 'ensure_icon(hwnd, "rustyfiles")', 'ensure_icon(hwnd, "Nitro Explorer")', 1),
     code("display: relaunch name", 'PROPVARIANT::from("rustyfiles")', 'PROPVARIANT::from("Nitro Explorer")', 1),
@@ -169,7 +172,9 @@ RULES = [
     code("display: sign-in task description", "Starts rustyfiles when", "Starts Nitro Explorer when", 1),
     code("display: dialog DLL description", 'version_resource("rustyfiles Open and Save dialogs"', 'version_resource("Nitro Explorer Open and Save dialogs"', 1),
     code("display: shellguard description", 'version_resource("rustyfiles shell guard"', 'version_resource("Nitro Explorer shell guard"', 1),
-    code("display: DLL and guard product name", r'\"ProductName\", \"rustyfiles\"', r'\"ProductName\", \"Nitro Explorer\"', 2),
+    code("display: DLL, guard and helper product name", r'\"ProductName\", \"rustyfiles\"', r'\"ProductName\", \"Nitro Explorer\"', 3),
+    code("display: helper description", 'version_resource("rustyfiles helper for', 'version_resource("Nitro Explorer helper for', 1),
+    code("display: helper task description", "<Description>rustyfiles:", "<Description>Nitro Explorer:", 1),
     code("display: sign-in task text", "in rustyfiles (Start with Windows)", "in Nitro Explorer (Start with Windows)", 1),
     code("display: test of the dock warning", 'contains("rustyfiles durursa', 'contains("Nitro Explorer durursa', 1),
     # --- file names, pipes, locks, events, classes, registry
@@ -182,6 +187,7 @@ RULES = [
     code("GPUI action namespace (desktop)", "actions!(rustyfiles_desktop,", "actions!(nitro_explorer_desktop,", 1),
     code("action names and log targets", "rustyfiles::", "nitro_explorer::", "8+"),
     code("name with a dash", "rustyfiles-", "nitro-explorer-", "60+"),
+    code("admin helper task name", '"rustyfiles helper ', '"nitro-explorer helper ', 2),
     code("sign-in task name", "rustyfiles start (", "nitro-explorer start (", 2),
     code("window class (lower case)", 'w!("rustyfiles', 'w!("nitro-explorer', "10+"),
     code("window class (Pascal case)", 'w!("Rustyfiles', 'w!("NitroExplorer', "5+"),
@@ -202,7 +208,9 @@ RULES = [
 
 
 def main(argv=None, rules=None, root=ROOT):
-    args = sys.argv[1:] if argv is None else argv
+    args = sys.argv[1:] if argv is None else list(argv)
+    if len(args) >= 2 and args[-2] == "--root":
+        root, args = args[-1], args[:-2]
     if args not in ([], ["--check"]):
         print(__doc__)
         return 2

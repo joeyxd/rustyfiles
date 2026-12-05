@@ -6,7 +6,8 @@
 
 Our commits are replayed in order on top of the new upstream. A commit made by nx/identity.py (its subject starts with
 "nx: identity (generated") is not replayed: identity.py runs again at that point and its result is committed with the
-same message and author, so a renamed line never becomes a conflict. Any other commit is cherry-picked.
+same message and author, so a renamed line never becomes a conflict. It is the newest identity.py, the one at the tip
+of `nitro/main`, that runs: a rule fixed in a later commit already counts. Any other commit is cherry-picked.
 
 At the first conflict nothing is resolved: the cherry-pick is aborted, `nitro/main` stays where it was, the files are
 listed, and the exit code is 1. That is the moment to ask Joi. `nitro/main` moves only when every commit is replayed;
@@ -16,6 +17,7 @@ import datetime
 import os
 import subprocess
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GENERATED = "nx: identity (generated"
@@ -39,7 +41,20 @@ def busy(root):
 
 def sync(root=ROOT, remote="upstream", branch="main", ours="nitro/main", dry=False, identity=None, say=print):
     """0 synced or up to date, 1 stopped at a conflict or a failed identity run, 2 refused to start."""
-    identity = identity or [sys.executable, os.path.join("nx", "identity.py")]
+    if identity is not None:
+        return _sync(root, remote, branch, ours, dry, identity, say)
+    with tempfile.TemporaryDirectory(prefix="nx-identity-") as tmp:
+        script = os.path.join(tmp, "identity.py")
+        blob = subprocess.run(["git", "show", f"{ours}:nx/identity.py"], cwd=root, capture_output=True)
+        if blob.returncode:
+            say(f"refused: {ours} has no nx/identity.py")
+            return 2
+        with open(script, "wb") as f:
+            f.write(blob.stdout)
+        return _sync(root, remote, branch, ours, dry, [sys.executable, script, "--root", root], say)
+
+
+def _sync(root, remote, branch, ours, dry, identity, say):
     if out(root, "rev-parse", "--abbrev-ref", "HEAD") != ours:
         say(f"refused: check out {ours} first")
         return 2
