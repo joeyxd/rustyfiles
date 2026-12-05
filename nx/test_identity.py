@@ -1,3 +1,4 @@
+import contextlib
 import io
 import os
 import tempfile
@@ -114,6 +115,22 @@ class Bytes(Tree):
         rules = [code("name", '"rustyfiles"', '"nitro-explorer"', 1, exclude=("crates/rf-core/*",))]
         self.assertEqual(self.go(rules)[0], 0)
         self.assertEqual(self.get("crates/rf-core/src/a.rs"), b'"rustyfiles"\n')
+
+
+class Anchors(Tree):
+    def test_a_code_rule_anchored_on_line_start_and_end_matches_inside_a_file(self):
+        self.put("crates/x/a.rs", b"actions!(\n    rustyfiles,\r\n    [\n")
+        rule = code("anchored", r"(?<=^    )rustyfiles(?=,\r?$)", "nitro_explorer", 1, globs="crates/*.rs", regex=True, exclude=())
+        self.assertEqual(self.go([rule])[0], 0)
+        self.assertEqual(self.get("crates/x/a.rs"), b"actions!(\n    nitro_explorer,\r\n    [\n")
+
+    def test_root_flag_points_the_script_at_another_tree(self):
+        self.put("a.txt", b"rustyfiles\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            status = identity.main(["--root", self.root], rules=[text("name", "a.txt", "rustyfiles", "nitro-explorer", 1)], root="nowhere")
+        self.assertEqual(status, 0)
+        self.assertEqual(self.get("a.txt"), b"nitro-explorer\n")
 
 
 class TheRealRules(unittest.TestCase):
