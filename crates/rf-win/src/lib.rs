@@ -104,6 +104,7 @@ pub mod shell_switch;
 pub mod plm;
 pub mod desktop_colour;
 pub mod statepipe;
+pub mod nx_pipe;
 pub mod compat;
 pub mod folder_custom;
 pub mod fp_guard;
