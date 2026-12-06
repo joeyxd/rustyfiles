@@ -38,6 +38,7 @@ mod glass;
 mod glass_watch;
 mod liquid;
 mod nx_look;
+mod nx_control;
 mod layout_panel;
 mod git_ui;
 mod prompt;
@@ -704,6 +705,9 @@ pub fn main() {
     if std::env::args().nth(1).as_deref() == Some("--state") {
         std::process::exit(state_api::cli_main());
     }
+    if std::env::args().nth(1).as_deref() == Some("--control") {
+        std::process::exit(nx_control::cli_main());
+    }
     // `convert <files...> --to <format>`: the converter from a terminal or a script, no window (see convert_cli)
     if std::env::args().nth(1).as_deref() == Some(convert_cli::ARG) {
         let rest: Vec<String> = std::env::args().skip(2).collect();
@@ -1197,6 +1201,7 @@ pub fn main() {
         }
         if pick.is_none() && !quick_search {
             nx_look::start(cx);
+            nx_control::start(cx);
         }
         if pick.is_none() && !quick_search && !multi {
             dock::control::start_if_wanted(cx.global::<settings::Settings>());

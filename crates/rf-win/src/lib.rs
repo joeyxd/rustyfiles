@@ -89,6 +89,7 @@ pub mod security;
 pub mod signature;
 pub mod shell_switch;
 pub mod statepipe;
+pub mod nx_pipe;
 pub mod compat;
 pub mod folder_custom;
 pub mod fileactions;
