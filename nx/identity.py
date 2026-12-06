@@ -26,8 +26,10 @@ SKIP_DIRS = {".git", "target", "node_modules", "vendor", "nx"}
 SKIP_LINE = re.compile(rb"^\s*//|\bt!\(|\bT!\(|\b(?:tx|td|t_tip)\(|include_str!|include_bytes!")
 TRAILING_COMMENT = re.compile(rb"\s//")
 
-# What the generic rules leave alone: sample data of other crates, the translation tables and the i18n hook itself.
-GENERIC_EXCLUDE = ("crates/rf-core/*", "crates/rf-mac/*", "crates/rf-app/src/i18n.rs", "crates/rf-app/src/i18n_en.rs")
+# What the generic rules leave alone: sample data of other crates, the translation tables and the i18n hook itself, and
+# dock/parts.rs, whose only such lines are tests of translated text (a test build keeps upstream's texts: i18n.rs nx_named).
+GENERIC_EXCLUDE = ("crates/rf-core/*", "crates/rf-mac/*", "crates/rf-app/src/i18n.rs", "crates/rf-app/src/i18n_en.rs",
+                   "crates/rf-app/src/dock/parts.rs")
 
 
 class Rule:
@@ -152,6 +154,9 @@ RULES = [
     code("directlook start-with-Windows value", r'(?<=_with_windows_as\()"DirectLook"', '"nitro-explorer-directlook"', "4+", regex=True),
     # --- environment variables
     code("env prefix", "RUSTYFILES_", "NITRO_EXPLORER_", "100+"),
+    # a test's misspelt variable: the typo rule looks for names like ours (NITRO_EXPLORER_DESKTOP...), case ignored
+    code("env typo in the desktop guard test", '"rustyfiles_desktop_folder"', '"nitro_explorer_desktop_folder"', 1,
+         globs="crates/rf-app/src/shell/cover.rs"),
     # --- display text that bypasses the i18n lookup (the lookup's own hook handles the rest)
     code("display: tray tooltip", 'tooltip: "rustyfiles"', 'tooltip: "Nitro Explorer"', 1),
     code("display: speed test label", 'AppKind::Rustyfiles => "rustyfiles"', 'AppKind::Rustyfiles => "Nitro Explorer"', 1, globs="crates/rf-app/src/bench_view.rs"),
@@ -176,7 +181,6 @@ RULES = [
     code("display: helper description", 'version_resource("rustyfiles helper for', 'version_resource("Nitro Explorer helper for', 1),
     code("display: helper task description", "<Description>rustyfiles:", "<Description>Nitro Explorer:", 1),
     code("display: sign-in task text", "in rustyfiles (Start with Windows)", "in Nitro Explorer (Start with Windows)", 1),
-    code("display: test of the dock warning", 'contains("rustyfiles durursa', 'contains("Nitro Explorer durursa', 1),
     # --- file names, pipes, locks, events, classes, registry
     code("program file name", "rustyfiles.exe", "nitro-explorer.exe", "20+"),
     # the installed copy's id, and since upstream 2fc82c26 the portable copy's ("velopack.rustyfiles.portable")
@@ -192,7 +196,9 @@ RULES = [
     code("sign-in task name", "rustyfiles start (", "nitro-explorer start (", 2),
     code("window class (lower case)", 'w!("rustyfiles', 'w!("nitro-explorer', "10+"),
     code("window class (Pascal case)", 'w!("Rustyfiles', 'w!("NitroExplorer', "5+"),
-    code("folder under a path", r"(?i)\\rustyfiles(?![\w.-])", r"\nitro-explorer", "10+", regex=True),
+    # (not in the command palette: its only such paths are a test's sample visits, searched for by typing "rusty")
+    code("folder under a path", r"(?i)\\rustyfiles(?![\w.-])", r"\nitro-explorer", "10+", regex=True,
+         exclude=GENERIC_EXCLUDE + ("crates/rf-app/src/command_palette.rs",)),
     # a raw path that starts with the install folder: r"rustyfiles\current\rustyfiles.exe" (upstream 2fc82c26, lib.rs)
     code("install folder at a raw path's start", r'(?<=r")rustyfiles(?=\\)', "nitro-explorer", 1, regex=True),
     code("shortcut file", "rustyfiles.lnk", "nitro-explorer.lnk", "3+"),
