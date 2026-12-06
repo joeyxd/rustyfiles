@@ -337,7 +337,29 @@ fn lookup(key: &str) -> Option<&'static str> {
 }
 
 // nx: Nitro Explorer shows its own name wherever a text says "rustyfiles", in every language (the four entry points below).
+// In a test build the renaming is off unless a test asks for it with nx_named: upstream's tests compare t() with the Turkish
+// keys of i18n_en.rs and must see upstream's texts; ours prove the renaming.
+#[cfg(test)]
+thread_local!(static NX_NAMED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+
+#[cfg(test)]
+pub(crate) fn nx_named<R>(body: impl FnOnce() -> R) -> R {
+    struct Off;
+    impl Drop for Off {
+        fn drop(&mut self) {
+            NX_NAMED.with(|c| c.set(false));
+        }
+    }
+    NX_NAMED.with(|c| c.set(true));
+    let _off = Off;
+    body()
+}
+
 fn nx_text(s: &str) -> Option<String> {
+    #[cfg(test)]
+    if !NX_NAMED.with(|c| c.get()) {
+        return None;
+    }
     if !s.as_bytes().windows(10).any(|w| w.eq_ignore_ascii_case(b"rustyfiles")) {
         return None;
     }
@@ -546,7 +568,7 @@ mod tests {
         // One test mutates the global language; keep everything in it.
         set(Lang::Tr);
         for (tr, _) in crate::i18n_en::EN {
-            assert_eq!(t(tr), nx_text(tr).as_deref().unwrap_or(tr)); // nx: the product name is the one change
+            assert_eq!(t(tr), *tr);
         }
         assert_eq!(items(1), "1 öğe");
         assert_eq!(pct(53.), "%53");
@@ -623,5 +645,25 @@ mod tests {
             relative_words(rf_core::format::Relative::Minute),
             "{n} dakika önce"
         );
+    }
+
+    // nx: the product name is ours in every text (on with nx_named; a test build keeps upstream's texts otherwise)
+    #[test]
+    fn nx_texts_say_nitro_explorer_where_upstream_says_rustyfiles() {
+        let key = "rustyfiles Dock'unu kullan";
+        assert_eq!(nx_text(key), None, "off in a test build until asked for");
+        nx_named(|| {
+            assert_eq!(nx_text(key).as_deref(), Some("Nitro Explorer Dock'unu kullan"));
+            assert_eq!(nx_text("Use the RustyFiles Dock").as_deref(), Some("Use the Nitro Explorer Dock"));
+            assert_eq!(
+                nx_text("RUSTYFILES_CONFIG_DIR, rustyfiles.exe, rustyfiles-shellguard, rustyfiles_dialog").as_deref(),
+                Some("NITRO_EXPLORER_CONFIG_DIR, nitro-explorer.exe, nitro-explorer-shellguard, nitro_explorer_dialog")
+            );
+            assert_eq!(nx_text("Yeni klasör"), None);
+            // whatever language another test has set: no upstream name is left, and the leaked text is made once
+            assert!(!t(key).to_ascii_lowercase().contains("rustyfiles"), "{}", t(key));
+            assert!(std::ptr::eq(nx_static(key), nx_static(key)));
+        });
+        assert_eq!(nx_text(key), None, "off again after nx_named");
     }
 }
