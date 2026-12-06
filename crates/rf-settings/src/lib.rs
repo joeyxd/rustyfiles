@@ -3090,6 +3090,10 @@ pub fn main_window_only(b: BackdropPref) -> bool {
     matches!(b, BackdropPref::Acrylic | BackdropPref::Glass)
 }
 
+/// nx: the material Nitro's Look gives the windows in place of the chosen one (rf-app `nx_look::backdrop`, handed over by
+/// `nx_look::start`; this crate cannot reach rf-app). Unset, the chosen one stays.
+pub static NX_BACKDROP: OnceLock<fn(BackdropPref) -> BackdropPref> = OnceLock::new();
+
 /// Whether Windows gives windows a material (Mica, Mica Alt, Acrylic): from Windows 11 22H2 on (`rf_win::osver`, issue 24). Where it
 /// does not, every window is the "Solid" look and every popup paints itself: see `theme::window_material` and `rf_ui::look::Popup`.
 /// `RUSTYFILES_NO_BACKDROP=1` answers "no" on any Windows, to look at that state on a developer's PC. Read once.
@@ -3383,8 +3387,9 @@ impl Settings {
     /// The material the windows really have: the chosen one, or "Solid" on a Windows without materials. The setting itself is left
     /// as it is (the same file may be read on a Windows 11 later).
     pub fn backdrop_in_use(&self) -> BackdropPref {
+        let chosen = NX_BACKDROP.get().map_or(self.backdrop, |look| look(self.backdrop));
         // (HyperGlass needs the graphics card: without it the windows take Acrylic, see `glass_gpu`)
-        let chosen = if self.backdrop == BackdropPref::Glass && !glass_gpu() { BackdropPref::Acrylic } else { self.backdrop };
+        let chosen = if chosen == BackdropPref::Glass && !glass_gpu() { BackdropPref::Acrylic } else { chosen };
         if materials_available() || main_window_only(chosen) { chosen } else { BackdropPref::Solid }
     }
 
