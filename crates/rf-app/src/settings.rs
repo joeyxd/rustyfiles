@@ -2284,7 +2284,8 @@ impl Settings {
     /// The material the windows really have: the chosen one, or "Solid" on a Windows without materials. The setting itself is left
     /// as it is (the same file may be read on a Windows 11 later).
     pub fn backdrop_in_use(&self) -> BackdropPref {
-        if materials_available() || main_window_only(self.backdrop) { self.backdrop } else { BackdropPref::Solid }
+        let chosen = crate::nx_look::backdrop(self.backdrop);
+        if materials_available() || main_window_only(chosen) { chosen } else { BackdropPref::Solid }
     }
 
     /// Brings settings written by older versions up to date.

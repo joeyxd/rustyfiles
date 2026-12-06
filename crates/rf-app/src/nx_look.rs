@@ -1,4 +1,7 @@
-// nx: Nitro's shared Look for Explorer windows.
+// nx: Nitro's shared Look for Explorer windows, drawn the way the Board and the chat windows draw it
+// (frontend board.module.css `.root.crystal` and crystalLook.ts): deep navy glass at the Look's opacity over
+// Windows' acrylic frost, the tint fading through a faint white into the second tint, a lit top edge, and
+// the neon lifting the text towards white.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -6,13 +9,13 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use futures::{StreamExt, channel::mpsc};
-use gpui_kit::App;
+use gpui_kit::{AnyElement, App, Hsla, IntoElement, Styled, div, linear_color_stop, linear_gradient, px};
 use parking_lot::{Mutex, RwLock};
 use rf_win::glass::{self, LookParams};
 use rf_win::watch::{self, DirWatch};
 use serde::{Deserialize, Deserializer};
 
-use crate::settings::{self, Settings};
+use crate::settings::{self, BackdropPref, Settings};
 use crate::theme::Palette;
 
 static CURRENT: RwLock<Option<Look>> = RwLock::new(None);
@@ -59,14 +62,81 @@ fn next_look(current: Option<Look>, parsed: Option<Look>) -> Option<Look> {
     parsed.or(current)
 }
 
+fn hexa(color: u32, alpha: f32) -> Hsla {
+    Hsla { a: alpha, ..gpui_kit::rgb(color).into() }
+}
+
+/// CSS `color-mix(in srgb, a <weight>, b)`: `weight` of `a`, the rest of `b`.
+fn mix(a: u32, b: u32, weight: f32) -> u32 {
+    let channel = |shift: u32| {
+        let (x, y) = (f32::from(((a >> shift) & 0xff) as u8), f32::from(((b >> shift) & 0xff) as u8));
+        ((x * weight + y * (1.0 - weight)).round() as u32).min(255)
+    };
+    (channel(16) << 16) | (channel(8) << 8) | channel(0)
+}
+
+fn is_light(color: u32) -> bool {
+    let channel = |shift: u32| f32::from(((color >> shift) & 0xff) as u8) / 255.0;
+    0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0) > 0.55
+}
+
+/// The Board's colours, value for value: ink lifted by the neon (`--crystal-neon-light`, up to 55 % white),
+/// the secondary and muted text mixed towards the Board's blue-greys, the glass a deep navy at the Look's
+/// opacity, and the tint as the accent, the selection and the active tab, lit brighter as the neon grows.
 fn map_palette(palette: &mut Palette, look: Look) {
-    let ink: gpui_kit::Hsla = gpui_kit::rgb(look.ink).into();
-    palette.text = ink;
-    palette.text_secondary = gpui_kit::Hsla { a: 0.72, ..ink };
-    palette.text_tertiary = gpui_kit::Hsla { a: 0.50, ..ink };
+    let glow = f32::from(look.glow) / 100.0;
     let opacity = f32::from(look.opacity) / 100.0;
-    palette.window_bg.a = opacity;
-    palette.content_bg.a = opacity;
+    let ink = mix(look.ink, 0xffffff, 1.0 - glow * 0.55);
+    palette.dark = true;
+    palette.text = hexa(ink, 1.0);
+    palette.text_secondary = hexa(mix(ink, 0x3f5579, 0.60), 1.0);
+    palette.text_tertiary = hexa(mix(ink, 0x314a6e, 0.45), 1.0);
+    palette.window_bg = hexa(0x05080f, opacity);
+    palette.content_bg = hexa(0x0a101b, opacity * 0.35);
+    palette.titlebar_bg = hexa(0x05080f, 0.0);
+    palette.sidebar_bg = hexa(0x000000, 0.0);
+    palette.card_bg = hexa(0x080c14, 0.96);
+    palette.tile_bg = hexa(0xffffff, 0.05);
+    palette.tile_hover = hexa(0xffffff, 0.085);
+    palette.border = hexa(0xffffff, 0.10);
+    palette.divider = hexa(0xffffff, 0.07);
+    palette.hover = hexa(0xffffff, 0.06);
+    palette.pressed = hexa(0xffffff, 0.10);
+    palette.accent = hexa(look.tint, 1.0);
+    palette.accent_text = if is_light(look.tint) { hexa(0x05080f, 0.92) } else { hexa(0xffffff, 0.95) };
+    palette.selection = hexa(look.tint, 0.16 + glow * 0.08);
+    palette.selection_border = hexa(look.tint, 0.45 + glow * 0.45);
+    palette.tab_active = hexa(look.tint, 0.10 + glow * 0.06);
+}
+
+/// While a Look is in use the window wears the Board's frost (Windows' acrylic), unless the explorer's own setting chose a
+/// material other than the default: that choice wins (Lorely's rule, a surface may have its own look).
+fn map_backdrop(chosen: BackdropPref, look: Option<Look>) -> BackdropPref {
+    if look.is_some() && chosen == BackdropPref::Mica { BackdropPref::Acrylic } else { chosen }
+}
+
+pub(crate) fn backdrop(chosen: BackdropPref) -> BackdropPref {
+    map_backdrop(chosen, *CURRENT.read())
+}
+
+/// The Board's wash over the glass (158°: the tint at 10 %, a white at 5 % by 42 %, the second tint at 9 %) and its lit top
+/// edge. None without a Look, and upstream's one-colour tint stays.
+pub(crate) fn wash() -> Option<Vec<AnyElement>> {
+    let look = (*CURRENT.read())?;
+    let clear = hexa(0xffffff, 0.0);
+    Some(vec![
+        div()
+            .absolute()
+            .inset_0()
+            .bg(linear_gradient(158., linear_color_stop(hexa(look.tint, 0.10), 0.), linear_color_stop(hexa(0xffffff, 0.05), 0.42)))
+            .into_any_element(),
+        div()
+            .absolute()
+            .inset_0()
+            .bg(linear_gradient(158., linear_color_stop(clear, 0.42), linear_color_stop(hexa(look.tint2, 0.09), 1.)))
+            .into_any_element(),
+        div().absolute().top_0().left_0().right_0().h(px(1.)).bg(hexa(0xffffff, 0.14)).into_any_element(),
+    ])
 }
 
 fn map_glass(mut params: LookParams, look: Option<Look>) -> LookParams {
@@ -85,6 +155,10 @@ fn map_tint(look: Option<Look>) -> Option<u32> {
 }
 
 pub(crate) fn apply_palette(palette: &mut Palette) {
+    // (the pure black theme stays black: nothing may show through it)
+    if settings::theme_override() == settings::ThemePref::Black {
+        return;
+    }
     if let Some(look) = *CURRENT.read() {
         map_palette(palette, look);
     }
@@ -238,15 +312,38 @@ mod tests {
     }
 
     #[test]
-    fn maps_ink_and_opacity() {
-        let mut palette = Palette::dark();
-        let ink: gpui_kit::Hsla = gpui_kit::rgb(0xeef2f8).into();
-        map_palette(&mut palette, parse(VALID.as_bytes()).unwrap());
-        assert_eq!(palette.text, ink);
-        assert_eq!(palette.text_secondary, gpui_kit::Hsla { a: 0.72, ..ink });
-        assert_eq!(palette.text_tertiary, gpui_kit::Hsla { a: 0.50, ..ink });
-        assert_eq!(palette.window_bg.a, 0.51);
-        assert_eq!(palette.content_bg.a, 0.51);
+    fn mixes_like_css_color_mix() {
+        assert_eq!(mix(0xffffff, 0x000000, 1.0), 0xffffff);
+        assert_eq!(mix(0xffffff, 0x000000, 0.0), 0x000000);
+        assert_eq!(mix(0xeef2f8, 0x3f5579, 0.60), 0xa8b3c5, "the Board's own #a8b3c5");
+        assert!(is_light(0x22d3ee) && !is_light(0xee2098) && !is_light(0x05080f));
+    }
+
+    #[test]
+    fn maps_the_boards_colours() {
+        let mut palette = Palette::light();
+        let look = parse(VALID.as_bytes()).unwrap();
+        map_palette(&mut palette, look);
+        assert!(palette.dark, "the Board's glass is dark whatever Windows' theme");
+        // neon 48: the ink lifted 26.4 % towards white
+        assert_eq!(palette.text, hexa(mix(0xeef2f8, 0xffffff, 1.0 - 0.48 * 0.55), 1.0));
+        assert_eq!(palette.window_bg, hexa(0x05080f, 0.51));
+        assert_eq!(palette.content_bg, hexa(0x0a101b, 0.51 * 0.35));
+        assert_eq!(palette.accent, hexa(0xee2098, 1.0));
+        assert_eq!(palette.selection_border, hexa(0xee2098, 0.45 + 0.48 * 0.45));
+        let mut plain = Palette::dark();
+        map_palette(&mut plain, Look { glow: 0, ..look });
+        assert_eq!(plain.text, hexa(0xeef2f8, 1.0), "no neon, the ink as it is");
+    }
+
+    #[test]
+    fn the_boards_frost_unless_the_explorer_chose_its_own_material() {
+        let look = parse(VALID.as_bytes());
+        assert_eq!(map_backdrop(BackdropPref::Mica, look), BackdropPref::Acrylic);
+        for own in [BackdropPref::MicaAlt, BackdropPref::Solid, BackdropPref::Glass, BackdropPref::Acrylic] {
+            assert_eq!(map_backdrop(own, look), own);
+        }
+        assert_eq!(map_backdrop(BackdropPref::Mica, None), BackdropPref::Mica);
     }
 
     #[test]

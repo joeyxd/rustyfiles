@@ -452,7 +452,8 @@ fn open_main_window_handle(
     let options = WindowOptions {
         window_bounds: Some(bounds),
         display_id,
-        window_min_size: Some(size(px(720.), px(420.))),
+        // nx: three windows side by side on a 2560 px screen at 150 % (cells of 853 px; a window adds ~22 px of frame)
+        window_min_size: Some(size(px(540.), px(420.))),
         window_background: crate::theme::window_material(WindowBackgroundAppearance::MicaBackdrop),
         ..TitleBar::window_options()
     };

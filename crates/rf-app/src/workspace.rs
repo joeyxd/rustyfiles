@@ -7499,7 +7499,9 @@ impl Render for Workspace {
         }
         // background color tint and picture (under everything)
         let mut backdrop_layers: Vec<AnyElement> = Vec::new();
-        if let Some(c) = tint {
+        if let Some(wash) = crate::nx_look::wash() {
+            backdrop_layers.extend(wash);
+        } else if let Some(c) = tint {
             let mut h: Hsla = rgb(c).into();
             h.a = if p.dark { 0.22 } else { 0.16 };
             backdrop_layers.push(div().absolute().inset_0().bg(h).into_any_element());
