@@ -3,6 +3,7 @@
 
     python nx/sync.py          fetch upstream, move `upstream`, replay our commits on it
     python nx/sync.py --dry    fetch and say what would be replayed; change nothing else
+    python nx/sync.py --again  replay and regenerate even when upstream has not moved (after an identity rule fix)
 
 Our commits are replayed in order on top of the new upstream. A commit made by nx/identity.py (its subject starts with
 "nx: identity (generated") is not replayed: identity.py runs again at that point and its result is committed with the
@@ -10,7 +11,8 @@ same message and author, so a renamed line never becomes a conflict. It is the n
 of `nitro/main`, that runs: a rule fixed in a later commit already counts. Any other commit is cherry-picked.
 
 At the first conflict nothing is resolved: the cherry-pick is aborted, `nitro/main` stays where it was, the files are
-listed, and the exit code is 1. That is the moment to ask Joi. `nitro/main` moves only when every commit is replayed;
+listed, and the exit code is 1. That is the moment to ask Joi. A cherry-pick git refuses with no conflicting file (an
+untracked file in the way, say) is reported as a refusal, not a conflict: that one is ours to fix. `nitro/main` moves only when every commit is replayed;
 its old position is kept as refs/nx/before-sync/<time> so a sync can be undone.
 """
 import datetime
@@ -39,10 +41,10 @@ def busy(root):
     return [n for n in ("rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "MERGE_HEAD") if os.path.exists(os.path.join(gitdir, n))]
 
 
-def sync(root=ROOT, remote="upstream", branch="main", ours="nitro/main", dry=False, identity=None, say=print):
+def sync(root=ROOT, remote="upstream", branch="main", ours="nitro/main", dry=False, identity=None, say=print, again=False):
     """0 synced or up to date, 1 stopped at a conflict or a failed identity run, 2 refused to start."""
     if identity is not None:
-        return _sync(root, remote, branch, ours, dry, identity, say)
+        return _sync(root, remote, branch, ours, dry, identity, say, again)
     with tempfile.TemporaryDirectory(prefix="nx-identity-") as tmp:
         script = os.path.join(tmp, "identity.py")
         blob = subprocess.run(["git", "show", f"{ours}:nx/identity.py"], cwd=root, capture_output=True)
@@ -51,10 +53,10 @@ def sync(root=ROOT, remote="upstream", branch="main", ours="nitro/main", dry=Fal
             return 2
         with open(script, "wb") as f:
             f.write(blob.stdout)
-        return _sync(root, remote, branch, ours, dry, [sys.executable, script, "--root", root], say)
+        return _sync(root, remote, branch, ours, dry, [sys.executable, script, "--root", root], say, again)
 
 
-def _sync(root, remote, branch, ours, dry, identity, say):
+def _sync(root, remote, branch, ours, dry, identity, say, again=False):
     if out(root, "rev-parse", "--abbrev-ref", "HEAD") != ours:
         say(f"refused: check out {ours} first")
         return 2
@@ -74,7 +76,7 @@ def _sync(root, remote, branch, ours, dry, identity, say):
     say(f"upstream {base[:8]} -> {new[:8]}: {behind} new commits; ours: {len(mine)}")
     for sha, subject in mine:
         say(f"  {'regenerate' if subject.startswith(GENERATED) else 'replay':10} {sha[:8]} {subject}")
-    if behind == 0:
+    if behind == 0 and not again:
         say("up to date")
         return 0
     if dry:
@@ -113,7 +115,10 @@ def replay(root, mine, identity, ours, old_head, stamp, back, say):
         if pick.returncode:
             files = out(root, "diff", "--name-only", "--diff-filter=U").splitlines()
             git(root, "cherry-pick", "--abort", check=False)
-            return back(f"CONFLICT replaying {sha[:8]} {subject}\n  in: {', '.join(files) or '(no file listed)'}\n"
+            if not files:
+                return back(f"STOP: git refused to replay {sha[:8]} {subject} (not a conflict, ours to fix):\n"
+                            + (pick.stderr.strip() or pick.stdout.strip()))
+            return back(f"CONFLICT replaying {sha[:8]} {subject}\n  in: {', '.join(files)}\n"
                         "Nothing was resolved. Ask Joi.")
 
     git(root, "branch", "-f", ours, "HEAD")
@@ -125,11 +130,11 @@ def replay(root, mine, identity, ours, old_head, stamp, back, say):
 
 def main(argv=None):
     args = sys.argv[1:] if argv is None else argv
-    if args not in ([], ["--dry"]):
+    if args not in ([], ["--dry"], ["--again"]):
         print(__doc__)
         return 2
     try:
-        return sync(dry=args == ["--dry"])
+        return sync(dry=args == ["--dry"], again=args == ["--again"])
     except RuntimeError as e:
         print(e)
         return 1
