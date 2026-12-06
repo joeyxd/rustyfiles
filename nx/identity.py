@@ -179,7 +179,8 @@ RULES = [
     code("display: test of the dock warning", 'contains("rustyfiles durursa', 'contains("Nitro Explorer durursa', 1),
     # --- file names, pipes, locks, events, classes, registry
     code("program file name", "rustyfiles.exe", "nitro-explorer.exe", "20+"),
-    code("AppUserModelID", "velopack.rustyfiles", "velopack.nitro-explorer", 1),
+    # the installed copy's id, and since upstream 2fc82c26 the portable copy's ("velopack.rustyfiles.portable")
+    code("AppUserModelID", "velopack.rustyfiles", "velopack.nitro-explorer", 2),
     code("shell guard file name, any case", r"(?i)rustyfiles-shellguard\.exe", "nitro-explorer-shellguard.exe", "4+", regex=True),
     code("git stash message", '"-m", "rustyfiles checkout"', '"-m", "nitro-explorer checkout"', 2),
     code("speed test env", "RF_BENCH_RUSTYFILES", "RF_BENCH_NITRO_EXPLORER", 2),
@@ -192,6 +193,8 @@ RULES = [
     code("window class (lower case)", 'w!("rustyfiles', 'w!("nitro-explorer', "10+"),
     code("window class (Pascal case)", 'w!("Rustyfiles', 'w!("NitroExplorer', "5+"),
     code("folder under a path", r"(?i)\\rustyfiles(?![\w.-])", r"\nitro-explorer", "10+", regex=True),
+    # a raw path that starts with the install folder: r"rustyfiles\current\rustyfiles.exe" (upstream 2fc82c26, lib.rs)
+    code("install folder at a raw path's start", r'(?<=r")rustyfiles(?=\\)', "nitro-explorer", 1, regex=True),
     code("shortcut file", "rustyfiles.lnk", "nitro-explorer.lnk", "3+"),
     text("folder under a path (forward slashes)", "crates/rf-win/src/ownfolder.rs", "Local/rustyfiles/", "Local/nitro-explorer/", 1),
     code("log file", "rustyfiles.log", "nitro-explorer.log", 2),
