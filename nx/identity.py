@@ -183,8 +183,10 @@ RULES = [
     code("display: sign-in task text", "in rustyfiles (Start with Windows)", "in Nitro Explorer (Start with Windows)", 1),
     # --- file names, pipes, locks, events, classes, registry
     code("program file name", "rustyfiles.exe", "nitro-explorer.exe", "20+"),
-    # the installed copy's id, and since upstream 2fc82c26 the portable copy's ("velopack.rustyfiles.portable")
-    code("AppUserModelID", "velopack.rustyfiles", "velopack.nitro-explorer", 2),
+    # the installed copy's id, and since upstream 2fc82c26 the portable copy's ("velopack.rustyfiles.portable"); since
+    # upstream 1e174627 the dock's test reads "its own" id back from process bytes (rf-win dock/identity.rs): renamed in
+    # both of its lines, it stays true and names the id our installed copy really has
+    code("AppUserModelID", "velopack.rustyfiles", "velopack.nitro-explorer", 4),
     code("shell guard file name, any case", r"(?i)rustyfiles-shellguard\.exe", "nitro-explorer-shellguard.exe", "4+", regex=True),
     code("git stash message", '"-m", "rustyfiles checkout"', '"-m", "nitro-explorer checkout"', 2),
     code("speed test env", "RF_BENCH_RUSTYFILES", "RF_BENCH_NITRO_EXPLORER", 2),
