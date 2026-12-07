@@ -295,6 +295,8 @@ impl Item {
         match self {
             Item::Dialogs => n.has_dialog_dll || n.dialogs,
             Item::Admin => crate::admin_helper::OFFERED || n.admin,
+            // nx: not suggested beside Nitro's dock and Look
+            Item::Dock | Item::Glass => crate::nx_control::SUGGESTS_UPSTREAM_DOCK_AND_GLASS,
             _ => true,
         }
     }
@@ -523,7 +525,8 @@ pub fn strip(p: &Palette, busy: bool, cx: &mut App) -> Option<AnyElement> {
         busy,
         other_strip: crate::installer::star_due(s) || crate::installer::donate_due(s),
     };
-    let tip = due(s, &facts)?;
+    // nx: the Dock tip is not shown beside Nitro's dock
+    let tip = due(s, &facts).filter(|&t| t != Tip::Dock || crate::nx_control::SUGGESTS_UPSTREAM_DOCK_AND_GLASS)?;
     let (icon, text, yes) = tip.texts();
     let answer = move |id: &'static str, label: &'static str, take: bool| {
         div()

@@ -30,6 +30,16 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::PCWSTR;
 
+/// Whether the first start of a new install makes the explorer the file manager, as upstream's does (upstream commit d193242c).
+/// In Nitro it does not. Joi's order, 6 Dec 2026: his test on the real desktop first, then HE turns on "Open folders in Nitro
+/// Explorer" (Settings, or Quick setup on Home). The switch gives Explorer back, and so does Nitro desktop's explorer_guard.rs
+/// when the registered exe is gone.
+pub(crate) const FIRST_START_TAKES_OVER: bool = false;
+
+/// Whether Quick setup and the tip strip suggest upstream's Dock and HyperGlass. In Nitro they do not: Nitro's own dock
+/// covers the taskbar, and the glass is Nitro's Look, the Board's material (C10, 6 Dec 2026). Their Settings switches stay.
+pub(crate) const SUGGESTS_UPSTREAM_DOCK_AND_GLASS: bool = false;
+
 const TIMEOUT: Duration = Duration::from_secs(5);
 const NO_ANSWER: &str = "Nitro Explorer did not answer";
 const NOT_RUNNING: &str = "Nitro Explorer is not running";
