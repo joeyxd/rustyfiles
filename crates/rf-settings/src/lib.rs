@@ -2393,6 +2393,8 @@ pub struct Settings {
     pub hd_downloads: String,
     /// Files from a trusted device are taken without asking, into the folder above (on).
     pub ferry_auto_accept_trusted: bool,
+    pub nx_defaults: u32, // nx: records the Nitro defaults already applied.
+    pub age_colors: bool, // nx: controls colour in the Modified column.
 }
 
 /// Settings -> General: closing the window's only tab.
@@ -2933,6 +2935,8 @@ impl Default for Settings {
             ferry_inbox: String::new(),
             hd_downloads: String::new(),
             ferry_auto_accept_trusted: true,
+            nx_defaults: 0, // nx: fresh and older settings need the Nitro migration.
+            age_colors: true, // nx: age colours start enabled.
         }
     }
 }
@@ -3093,6 +3097,9 @@ pub fn main_window_only(b: BackdropPref) -> bool {
 /// nx: the material Nitro's Look gives the windows in place of the chosen one (rf-app `nx_look::backdrop`, handed over by
 /// `nx_look::start`; this crate cannot reach rf-app). Unset, the chosen one stays.
 pub static NX_BACKDROP: OnceLock<fn(BackdropPref) -> BackdropPref> = OnceLock::new();
+
+/// nx: the Nitro defaults the end of [`Settings::migrate`] applies (rf-app `nx_defaults::apply`, handed over by rf-app's `main`).
+pub static NX_MIGRATE: OnceLock<fn(&mut Settings)> = OnceLock::new();
 
 /// Whether Windows gives windows a material (Mica, Mica Alt, Acrylic): from Windows 11 22H2 on (`rf_win::osver`, issue 24). Where it
 /// does not, every window is the "Solid" look and every popup paints itself: see `theme::window_material` and `rf_ui::look::Popup`.
@@ -3472,6 +3479,12 @@ impl Settings {
                 self.seasonal_snow_amount = self.seasonal_snow_density.flakes();
             }
             self.seasonal_snow_density = SnowDensity::Normal;
+        }
+        // nx: apply the fork's defaults once per config (rf-app nx_defaults::apply, handed over first thing in rf-app's main;
+        // this crate cannot reach rf-app). Never in a test build: upstream's tests compare what a first save writes with
+        // upstream's own keys (dock::parts); nx_defaults' tests call apply() themselves.
+        if let Some(nx) = NX_MIGRATE.get() {
+            nx(self);
         }
     }
 

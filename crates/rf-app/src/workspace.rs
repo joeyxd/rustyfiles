@@ -33,6 +33,8 @@ mod cloud_preview;
 #[cfg(windows)]
 #[path = "device_preview.rs"]
 mod device_preview;
+#[path = "nx_titlebar.rs"] // nx: keep title-bar controls with the fork.
+mod nx_titlebar; // nx: share the workspace's preview position action.
 // commands typed into the address field (setting `address_commands`): what the Enter handler does with text that is not a place
 #[path = "address_cmd.rs"]
 mod address_cmd;
@@ -868,6 +870,7 @@ pub struct Workspace {
     /// The window has no room for the open preview pane, which then hides (`preview_room`): the toolbar's button shows it off, and a
     /// press closes the preview (issue 1458: the button stayed lit while the pane was gone).
     preview_no_room: bool,
+    nx_pane_shown: bool, // nx: the preview pane was on screen in the last draw (the title bar's control shows it).
     /// Space: big preview of the focused item over the file list.
     quick_look: Option<Entity<Preview>>,
     shelf: Entity<crate::shelf_view::ShelfView>,
@@ -2863,6 +2866,7 @@ impl Workspace {
             quick_look: None,
             preview_open: prefs.preview_open,
             preview_no_room: false,
+            nx_pane_shown: false, // nx: set by the first draw.
             shelf,
             shelf_open: false,
             address,
@@ -5628,7 +5632,9 @@ impl Workspace {
             })
             .collect();
         let pinned_total: f32 = self.tabs.iter().zip(&pinned_ws).filter(|(t, _)| t.pinned).map(|(_, w)| w + control_margin).sum();
-        let tab_w = equal_tab_width((tab_strip_w - pinned_total).max(0.), self.tabs.len().saturating_sub(pinned_n), control_margin);
+        let show_features = self.picker.is_none() && self.compact.is_none(); // nx: only normal windows get the controls.
+        let features_w = if show_features { nx_titlebar::width(self.viewport_w) } else { 0. }; // nx: leave room before the window buttons.
+        let tab_w = equal_tab_width((tab_strip_w - pinned_total - features_w).max(0.), self.tabs.len().saturating_sub(pinned_n), control_margin); // nx: reserve the controls' width.
         // Settings > Appearance > "Tabs as wide as their names" (issue 119): each tab its measured name plus its icon and buttons, within
         // the same limits; the buttons are in that width, so they always show
         let fit_names = cx.global::<crate::settings::Settings>().tabs_fit_names;
@@ -6074,6 +6080,7 @@ impl Workspace {
 
     fn render_titlebar(&mut self, p: &Palette, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let popups_open = self.popups_open(cx);
+        let show_features = self.picker.is_none() && self.compact.is_none(); // nx: only normal windows get the controls.
         let vertical_tabs = cx.global::<crate::settings::Settings>().vertical_tabs && self.compact.is_none();
         let vtab_w = if vertical_tabs {
             let s = cx.global::<crate::settings::Settings>();
@@ -6172,7 +6179,10 @@ impl Workspace {
                             let last = this.tabs.len().saturating_sub(1);
                             this.move_tab(d.ix, last, window, cx)
                         }))
-                    }),
+                    })
+                    .when(show_features, |row| { // nx: pin the controls at the right edge.
+                        row.child(div().flex_1()).child(nx_titlebar::render(self.viewport_w - vtab_w, self.tabs[self.active].right.is_some(), self.nx_pane_shown, *p, cx)) // nx: show the active tab and preview state.
+                    }), // nx: end title-bar controls.
         )
     }
 
@@ -12302,6 +12312,10 @@ impl Render for Workspace {
         self.sync_cloud_preview(pane_shown, window.is_window_active(), cx);
         #[cfg(windows)]
         self.sync_device_preview(pane_shown, cx);
+        if self.nx_pane_shown != pane_shown { // nx: the title bar is drawn before this: one more draw, so its preview control follows.
+            self.nx_pane_shown = pane_shown;
+            cx.notify();
+        } // nx: end of the preview control's state.
         let right_preview_width = docked_right_preview_width(
             pane_shown,
             preview_bottom,

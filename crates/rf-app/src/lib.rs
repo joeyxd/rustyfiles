@@ -89,6 +89,9 @@ mod glass_watch;
 mod liquid;
 mod nx_look;
 mod nx_control;
+mod nx_age; // nx: Modified date colours.
+mod nx_defaults; // nx: one-time settings migration.
+mod nx_i18n; // nx: text for fork controls.
 mod layout_panel;
 mod git_ui;
 mod prompt;
@@ -1219,6 +1222,9 @@ pub fn main() {
     } else {
         None
     };
+    // nx: every settings load of this program brings the Nitro defaults (Settings::migrate lives in rf-settings since upstream
+    // split it out, so it is handed the function here, before any load)
+    let _ = settings::NX_MIGRATE.set(nx_defaults::apply);
     // `--directlook ...`: DirectLook, the preview, which runs in this program since it stopped being a copy of it of its own (63 MB
     // of the Setup). Before everything else: it is a program of its own with its own start-up (look::app::main).
     if std::env::args().nth(1).as_deref() == Some(look::app::DISPATCH_ARG) {

@@ -10309,6 +10309,7 @@ impl FolderView {
         let vis = self.visible_cols(cx);
         let show_date = vis.modified;
         let age_now = vis.modified_age.then(now_ms);
+        let date_now = (show_date && prefs.age_colors).then(now_ms); // nx: the clock reading of our date colours (age_now is the badge column's).
         let show_created = vis.created;
         let show_type = vis.kind;
         let show_size = vis.size;
@@ -10736,12 +10737,13 @@ impl FolderView {
                         (ColKey::ModifiedAge, cell.into_any_element())
                     }));
                     cells.extend(show_date.then(|| (ColKey::Modified, {
+                    let age_color = date_now.filter(|_| !selected).and_then(|now| crate::nx_age::step(now, e.modified_ms)); // nx: selected rows retain their original date colour.
                     div()
                         .w(px(cw[0]))
                         .flex_shrink_0()
                         .px_2()
                         .flex()
-                        .text_color(p.text_secondary)
+                        .text_color(age_color.map_or(p.text_secondary, |step| crate::nx_age::color(step, p.dark))) // nx: age tint for Modified only.
                         .whitespace_nowrap()
                         .overflow_hidden()
                         .text_ellipsis()

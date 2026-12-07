@@ -1,0 +1,219 @@
+use gpui_kit::assets::IconName as L;
+use gpui_kit::component::{Icon, h_flex, tooltip::Tooltip};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+use rf_core::previewpane::PreviewPos;
+
+use super::preview_dock;
+use crate::actions::{GoSettings, ToggleDualPane, TogglePreview};
+use crate::fluent_menu::{self, Item, Menu, MenuIcon};
+use crate::nx_i18n::tr;
+use crate::settings::{self, Settings};
+use crate::theme::{self, Palette};
+
+const GAP: f32 = 4.;
+const ICON_BUTTON: f32 = 28.;
+const LABEL_WIDTHS: [f32; 5] = [94., 124., 100., 100., 48.];
+const FEATURES_LABEL_WIDTH: f32 = 98.;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tier {
+    FeaturesOnly,
+    Icons,
+    Labels,
+}
+
+pub fn tier(viewport_w: f32) -> Tier {
+    if viewport_w >= 1280. {
+        Tier::Labels
+    } else if viewport_w >= 760. {
+        Tier::Icons
+    } else {
+        Tier::FeaturesOnly
+    }
+}
+
+pub fn width(viewport_w: f32) -> f32 {
+    let count = LABEL_WIDTHS.len() as f32;
+    match tier(viewport_w) {
+        Tier::FeaturesOnly => FEATURES_LABEL_WIDTH + GAP,
+        Tier::Icons => (count + 1.) * (ICON_BUTTON + GAP),
+        Tier::Labels => LABEL_WIDTHS.iter().sum::<f32>() + FEATURES_LABEL_WIDTH + (count + 1.) * GAP,
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Toggle {
+    id: &'static str,
+    label: &'static str,
+    icon: L,
+    on: bool,
+    run: fn(&mut Window, &mut App),
+    shortcut: Option<&'static str>,
+}
+
+impl Toggle {
+    fn menu_item(self) -> Item {
+        let item = Item::action(self.label, MenuIcon::Lucide(self.icon), self.run).checked(self.on);
+        match self.shortcut {
+            Some(shortcut) => item.hint(shortcut),
+            None => item,
+        }
+    }
+}
+
+pub(super) fn render(viewport_w: f32, dual_on: bool, preview_on: bool, p: Palette, cx: &App) -> impl IntoElement + use<> {
+    let s = cx.global::<Settings>();
+    let tier = tier(viewport_w);
+    let toggles = [
+        Toggle {
+            id: "nx-dual-pane", label: tr("Panel doble", "Dual panel"), icon: L::Columns2, on: dual_on,
+            run: |w, cx| w.dispatch_action(Box::new(ToggleDualPane), cx), shortcut: Some("Ctrl+Shift+D"),
+        },
+        Toggle {
+            id: "nx-folder-tree", label: tr("Árbol de carpetas", "Folder tree"), icon: L::FolderTree, on: s.sidebar_tree,
+            run: |_, cx| settings::update(cx, |s| {
+                s.sidebar_tree = !s.sidebar_tree;
+                s.sidebar_open |= s.sidebar_tree;
+            }), shortcut: None,
+        },
+        Toggle {
+            id: "nx-preview", label: tr("Vista previa", "Preview"), icon: L::PanelRight, on: preview_on,
+            run: |w, cx| w.dispatch_action(Box::new(TogglePreview), cx), shortcut: Some("Alt+P"),
+        },
+        Toggle {
+            id: "nx-age-colors", label: tr("Antigüedad", "Age colours"), icon: L::CalendarClock, on: s.age_colors,
+            run: |_, cx| settings::update(cx, |s| s.age_colors = !s.age_colors), shortcut: None,
+        },
+        Toggle {
+            id: "nx-git-column", label: "Git", icon: L::GitBranch, on: s.columns.git,
+            run: |_, cx| settings::update(cx, |s| s.columns.git = !s.columns.git), shortcut: None,
+        },
+    ];
+
+    let group = h_flex().flex_shrink_0().mb(px(2.)).pl(px(GAP)).gap(px(GAP));
+    let group = group.when(tier != Tier::FeaturesOnly, |group| {
+        group.children(toggles.into_iter().zip(LABEL_WIDTHS).map(|(toggle, label_width)| {
+            let tip = match toggle.id {
+                "nx-git-column" => tr("Columna de estado Git (solo dentro de un repositorio)", "Git status column (only inside a repository)").into(),
+                _ => match toggle.shortcut {
+                    Some(shortcut) => format!("{} ({shortcut})", toggle.label).into(),
+                    None => toggle.label.into(),
+                },
+            };
+            let label = (tier == Tier::Labels).then_some(toggle.label);
+            button(toggle.id, toggle.icon, label.map_or(ICON_BUTTON, |_| label_width), label, tip, p)
+                .when(toggle.on, |d| d.bg(p.selection))
+                .on_click(move |_, w, cx| (toggle.run)(w, cx))
+                .when(toggle.id == "nx-preview", |d| {
+                    d.on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+                        .on_mouse_up(MouseButton::Right, |ev, w, cx| {
+                            cx.stop_propagation();
+                            preview_menu(menu_pos(ev.position.x), w, cx);
+                        })
+                })
+        }))
+    });
+    let features = tr("Funciones", "Features");
+    let (features_width, label) = if tier == Tier::Icons { (ICON_BUTTON, None) } else { (FEATURES_LABEL_WIDTH, Some(features)) };
+    group.child(button("nx-features", L::Sparkles, features_width, label, features.into(), p)
+        .on_click(move |ev, w, cx| features_menu(tier, toggles, menu_pos(ev.position().x), w, cx)))
+}
+
+fn button(id: &'static str, icon: L, width: f32, label: Option<&'static str>, tip: SharedString, p: Palette) -> Stateful<Div> {
+    h_flex()
+        .id(id)
+        .w(px(width))
+        .h(px(28.))
+        .flex_shrink_0()
+        .items_center()
+        .justify_center()
+        .gap(px(GAP))
+        .rounded(theme::RADIUS_SM)
+        .text_xs()
+        .text_color(p.text)
+        .hover(move |style| style.bg(p.hover))
+        .occlude()
+        .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
+        .child(Icon::new(icon).size(px(16.)).flex_shrink_0())
+        .children(label.map(|label| div().min_w_0().truncate().child(label)))
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+}
+
+fn menu_pos(x: Pixels) -> Point<Pixels> {
+    point(x - px(14.), theme::titlebar_h())
+}
+
+fn preview_menu(pos: Point<Pixels>, w: &mut Window, cx: &mut App) {
+    let current = cx.global::<Settings>().preview_position;
+    let items = [
+        (PreviewPos::Bottom, tr("Abajo", "Bottom"), L::PanelBottom),
+        (PreviewPos::Right, tr("A la derecha", "Right"), L::PanelRight),
+    ].into_iter().map(|(position, label, icon)| {
+        Item::action(label, MenuIcon::Lucide(icon), move |_, cx| preview_dock::set_preview_position(cx, position)).checked(current == position)
+    }).collect();
+    fluent_menu::show_context(Menu { quick: Vec::new(), items }, pos, w, cx);
+}
+
+fn features_menu(tier: Tier, toggles: [Toggle; 5], pos: Point<Pixels>, w: &mut Window, cx: &mut App) {
+    let mut items = Vec::new();
+    if tier == Tier::FeaturesOnly {
+        items.extend(toggles.into_iter().map(Toggle::menu_item));
+    }
+    let s = cx.global::<Settings>();
+    let check = |label, icon, on, change: fn(&mut Settings)| {
+        Item::action(label, MenuIcon::Lucide(icon), move |_, cx| settings::update(cx, change)).checked(on)
+    };
+    items.extend([
+        check(tr("Etiquetas de color en la barra lateral", "Colour tags in the sidebar"), L::Tag,
+            !s.sidebar_hidden.iter().any(|k| k == "tags"), |s| {
+                if s.sidebar_hidden.iter().any(|k| k == "tags") {
+                    s.sidebar_hidden.retain(|k| k != "tags");
+                } else {
+                    s.sidebar_hidden.push("tags".into());
+                }
+            }),
+        check(tr("Columnas de commits Git", "Git commit columns"), L::GitBranch,
+            s.columns.git_message && s.columns.git_author && s.columns.git_date, |s| {
+                let on = !(s.columns.git_message && s.columns.git_author && s.columns.git_date);
+                s.columns.git_message = on;
+                s.columns.git_author = on;
+                s.columns.git_date = on;
+            }),
+        check(tr("Rutas de ambos paneles", "Both panes' paths"), L::Columns2,
+            s.dual_pane_paths, |s| s.dual_pane_paths = !s.dual_pane_paths),
+        check(tr("Paneles apilados", "Stacked panes"), L::Rows2,
+            !s.dual_pane_vertical, |s| s.dual_pane_vertical = !s.dual_pane_vertical),
+        check(tr("Detalles al pasar el cursor", "Hover details"), L::Info,
+            s.item_hover_details, |s| s.item_hover_details = !s.item_hover_details),
+        check(tr("Barras de espacio en unidades", "Drive usage bars"), L::HardDrive,
+            s.sidebar_drive_bars, |s| s.sidebar_drive_bars = !s.sidebar_drive_bars),
+        check(tr("Botón de terminal en pestañas", "Terminal button on tabs"), L::Terminal,
+            s.tab_terminal_button, |s| s.tab_terminal_button = !s.tab_terminal_button),
+        Item::Separator,
+        Item::action(tr("Todas las opciones…", "All settings…"), MenuIcon::Lucide(L::Settings), |w, cx| {
+            w.dispatch_action(Box::new(GoSettings), cx);
+        }).hint("Ctrl+,"),
+    ]);
+    fluent_menu::show_context(Menu { quick: Vec::new(), items }, pos, w, cx);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Tier, tier, width};
+
+    #[test]
+    fn titlebar_tier_boundaries() {
+        assert_eq!(tier(759.), Tier::FeaturesOnly);
+        assert_eq!(tier(760.), Tier::Icons);
+        assert_eq!(tier(1279.), Tier::Icons);
+        assert_eq!(tier(1280.), Tier::Labels);
+    }
+
+    #[test]
+    fn titlebar_width_increases_at_each_tier() {
+        assert!(width(759.) < width(760.));
+        assert_eq!(width(760.), width(1279.));
+        assert!(width(1279.) < width(1280.));
+    }
+}
