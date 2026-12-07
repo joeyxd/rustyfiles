@@ -7401,6 +7401,7 @@ impl FolderView {
         let on_disk = prefs.folder_size_on_disk;
         let vis = self.visible_cols(cx);
         let show_date = vis.modified;
+        let age_now = (show_date && prefs.age_colors).then(|| chrono::Utc::now().timestamp_millis()); // nx: share one clock reading across the visible rows.
         let show_created = vis.created;
         let show_type = vis.kind;
         let show_size = vis.size;
@@ -7764,12 +7765,13 @@ impl FolderView {
                     cells.extend(sync_cell.map(|c| (ColKey::Sync, c.into_any_element())));
                     cells.extend(commit_cells);
                     cells.extend(show_date.then(|| (ColKey::Modified, {
+                    let age_color = age_now.filter(|_| !selected).and_then(|now| crate::nx_age::step(now, e.modified_ms)); // nx: selected rows retain their original date colour.
                     div()
                         .w(px(cw[0]))
                         .flex_shrink_0()
                         .px_2()
                         .flex()
-                        .text_color(p.text_secondary)
+                        .text_color(age_color.map_or(p.text_secondary, |step| crate::nx_age::color(step, p.dark))) // nx: age tint for Modified only.
                         .whitespace_nowrap()
                         .overflow_hidden()
                         .text_ellipsis()

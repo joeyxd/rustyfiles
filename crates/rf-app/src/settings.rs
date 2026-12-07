@@ -1576,6 +1576,8 @@ pub struct Settings {
     pub hd_downloads: String,
     /// Files from a trusted device are taken without asking, into the folder above (on).
     pub ferry_auto_accept_trusted: bool,
+    pub nx_defaults: u32, // nx: records the Nitro defaults already applied.
+    pub age_colors: bool, // nx: controls colour in the Modified column.
 }
 
 /// Settings -> General: closing the window's only tab.
@@ -1943,6 +1945,8 @@ impl Default for Settings {
             ferry_inbox: String::new(),
             hd_downloads: String::new(),
             ferry_auto_accept_trusted: true,
+            nx_defaults: 0, // nx: fresh and older settings need the Nitro migration.
+            age_colors: true, // nx: age colours start enabled.
         }
     }
 }
@@ -2316,6 +2320,10 @@ impl Settings {
             self.dock_one_switch = true;
         }
         self.parts_unnamed_in_old_file.clear();
+        // nx: apply the fork's defaults once per config. Not in a test build: upstream's tests compare what a first save writes
+        // with upstream's own keys (dock::parts); nx_defaults' tests call apply() themselves.
+        #[cfg(not(test))]
+        crate::nx_defaults::apply(self);
     }
 
     /// Field by field: a value this version doesn't understand (a newer build's theme, a

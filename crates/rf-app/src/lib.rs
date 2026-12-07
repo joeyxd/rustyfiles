@@ -39,6 +39,9 @@ mod glass_watch;
 mod liquid;
 mod nx_look;
 mod nx_control;
+mod nx_age; // nx: Modified date colours.
+mod nx_defaults; // nx: one-time settings migration.
+mod nx_i18n; // nx: text for fork controls.
 mod layout_panel;
 mod git_ui;
 mod prompt;

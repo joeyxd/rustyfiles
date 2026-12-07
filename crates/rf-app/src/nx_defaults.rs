@@ -1,0 +1,70 @@
+use crate::settings::Settings;
+use rf_core::previewpane::PreviewPos;
+
+pub const VERSION: u32 = 1;
+
+pub fn apply(s: &mut Settings) {
+    if s.nx_defaults >= VERSION {
+        return;
+    }
+
+    s.dual_pane_new_tabs = true;
+    s.reveal_single_pane = true;
+    s.sidebar_tree = true;
+    s.sidebar_tree_follow = true;
+    s.preview_open = true;
+    s.preview_position = PreviewPos::Bottom;
+    s.columns.git = true;
+    s.age_colors = true;
+    s.nx_defaults = VERSION;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_load_enables_nitro_defaults() {
+        // (migrate() leaves the defaults out of a test build, so the load's own step is called here)
+        let mut s = Settings::parse_migrated(r#"
+dual_pane_new_tabs = false
+reveal_single_pane = false
+sidebar_tree = false
+sidebar_tree_follow = false
+preview_open = false
+preview_position = 'right'
+age_colors = false
+[columns]
+git = false
+"#).unwrap();
+        apply(&mut s);
+        assert!(s.dual_pane_new_tabs);
+        assert!(s.reveal_single_pane);
+        assert!(s.sidebar_tree);
+        assert!(s.sidebar_tree_follow);
+        assert!(s.preview_open);
+        assert_eq!(s.preview_position, PreviewPos::Bottom);
+        assert!(s.columns.git);
+        assert!(s.age_colors);
+        assert_eq!(s.nx_defaults, VERSION);
+    }
+
+    #[test]
+    fn second_apply_keeps_user_choice() {
+        let mut s = Settings::default();
+        apply(&mut s);
+        s.dual_pane_new_tabs = false;
+        apply(&mut s);
+        assert!(!s.dual_pane_new_tabs);
+    }
+
+    #[test]
+    fn current_and_newer_versions_keep_their_settings() {
+        for nx_defaults in [VERSION, VERSION + 1] {
+            let mut s = Settings { nx_defaults, age_colors: false, ..Settings::default() };
+            let before = toml::to_string(&s).unwrap();
+            apply(&mut s);
+            assert_eq!(toml::to_string(&s).unwrap(), before);
+        }
+    }
+}

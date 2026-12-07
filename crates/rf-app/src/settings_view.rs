@@ -3646,6 +3646,7 @@ fn layout(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             ),
         ),
         section(p, t!("Ayrıntılar görünümü")),
+        card(p, L::CalendarClock, crate::nx_i18n::tr("Colorear las fechas por antigüedad", "Colour dates by age"), None, sw("nx-age-colors", p, s.age_colors, |s, v| s.age_colors = v)), // nx: switch for Modified date colours.
     ];
     let c = s.columns.clone();
     let pp = *p;

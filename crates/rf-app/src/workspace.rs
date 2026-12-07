@@ -24,6 +24,8 @@ pub(crate) mod sidebar_tree;
 // the preview pane under the file list (setting `preview_position` = bottom)
 #[path = "preview_dock.rs"]
 mod preview_dock;
+#[path = "nx_titlebar.rs"] // nx: keep title-bar controls with the fork.
+mod nx_titlebar; // nx: share the workspace's preview position action.
 // commands typed into the address field (setting `address_commands`): what the Enter handler does with text that is not a place
 #[path = "address_cmd.rs"]
 mod address_cmd;
@@ -3116,7 +3118,7 @@ impl Workspace {
         crate::fluent_menu::is_open(cx) || crate::flyout::is_open(cx) || self.ops.read(cx).open
     }
 
-    fn render_titlebar(&mut self, p: &Palette, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_titlebar(&mut self, p: &Palette, window: &Window, cx: &mut Context<Self>, pane_shown: bool) -> impl IntoElement + use<> { // nx: use the preview's actual visibility.
         let popups_open = self.popups_open(cx);
         // the saved session this window holds, at the far left of the tabs
         let session_label = self.session_name.clone().filter(|n| cx.global::<crate::settings::Settings>().saved_sessions.iter().any(|s| &s.name == n)).map(|name| {
@@ -3180,7 +3182,9 @@ impl Workspace {
             })
             .collect();
         let pinned_total: f32 = self.tabs.iter().zip(&pinned_ws).filter(|(t, _)| t.pinned).map(|(_, w)| w + 4.).sum();
-        let strip = (self.viewport_w - 150. - TITLEBAR_LEAD - 40. - pinned_total).max(120.);
+        let show_features = self.picker.is_none() && self.compact.is_none(); // nx: only normal windows get the controls.
+        let features_w = if show_features { nx_titlebar::width(self.viewport_w) } else { 0. }; // nx: leave room before the window buttons.
+        let strip = (self.viewport_w - 150. - TITLEBAR_LEAD - 40. - pinned_total - features_w).max(120.); // nx: reserve the controls' width.
         let n = (self.tabs.len() - pinned_n).max(1) as f32;
         let tab_w = ((strip - 4.) / n - 4.).clamp(TAB_MIN_W, TAB_MAX_W);
         // Settings > Appearance > "Tabs as wide as their names" (issue 119): each tab its measured name plus its icon and buttons, within
@@ -3611,7 +3615,10 @@ impl Workspace {
                     )
                     .children(session_label)
                     .child(tabs)
-                    .child(new_tab),
+                    .child(new_tab) // nx: the controls follow the tab strip.
+                    .when(show_features, |row| { // nx: pin the controls at the right edge.
+                        row.child(div().flex_1()).child(nx_titlebar::render(self.viewport_w, self.tabs[self.active].right.is_some(), pane_shown, *p, cx)) // nx: show the active tab and preview state.
+                    }), // nx: end title-bar controls.
             )
     }
 
@@ -7531,16 +7538,6 @@ impl Render for Workspace {
         self.viewport_w = f32::from(window.viewport_size().width);
         // (the tab strip's selected tab and "+" button are lenses over glass; they claim them while the strip is built)
         let glass_on = self.glass_shown && self.glass_hwnd != 0;
-        self.tab_lens = glass_on;
-        self.tab_lens_claimed = false;
-        self.plus_lens_claimed = false;
-        let titlebar = self.render_titlebar(&p, window, cx);
-        self.tab_lens = false;
-        let strip_frame = crate::glass::StripFrame {
-            on_screen: true,
-            tab_claimed: self.tab_lens_claimed,
-            plus_claimed: self.plus_lens_claimed,
-        };
         let toolbar = self.render_toolbar(&p, cx);
         let bookmarks_bar = self.render_bookmarks_bar(&p, window, cx);
         // the command bar acts on folder contents: not on Home, Settings, the Recycle Bin…
@@ -7571,6 +7568,13 @@ impl Render for Workspace {
         // (the height and the split's shape matter only to the bottom position: the right one reads nothing else)
         let (viewport_h, preview_stacked) = if preview_bottom { (f32::from(window.viewport_size().height), self.preview_stacked(cx)) } else { (0., false) };
         let room_for_preview = self.preview_room(preview_bottom, preview_stacked, content_side_used, viewport_h);
+        let pane_shown = self.preview_open && self.compact.is_none() && room_for_preview && self.active_tab().read(cx).location().path().is_some(); // nx: share the visibility with the title bar.
+        self.tab_lens = glass_on; // nx: build the title bar after computing preview visibility.
+        self.tab_lens_claimed = false; // nx: reset before rendering tabs.
+        self.plus_lens_claimed = false; // nx: reset before rendering the new-tab button.
+        let titlebar = self.render_titlebar(&p, window, cx, pane_shown); // nx: use the same preview state as the content.
+        self.tab_lens = false; // nx: end title-bar lens claims.
+        let strip_frame = crate::glass::StripFrame { on_screen: true, tab_claimed: self.tab_lens_claimed, plus_claimed: self.plus_lens_claimed }; // nx: collect the title bar's lens claims.
         // Lenses (the selection pills of the sidebar and of the settings list) exist only while this window shows glass. The sidebar's
         // selected row claims its lens while it is built; a frame without a claim (no selected row, hidden sidebar, the rail) takes it
         // out. The settings lens belongs to the focused pane when that shows Settings: a split tab with Settings in both panes would
@@ -7928,7 +7932,6 @@ impl Render for Workspace {
                 .border_color(p.divider)
                 .child(self.shelf.clone())
         });
-        let pane_shown = self.preview_open && self.compact.is_none() && room_for_preview && self.active_tab().read(cx).location().path().is_some();
         // (the toolbar is drawn before this: a change of room draws once more, so its button follows)
         if self.preview_no_room == room_for_preview {
             self.preview_no_room = !room_for_preview;
