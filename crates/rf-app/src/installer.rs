@@ -756,7 +756,8 @@ pub fn count_start(cx: &mut gpui::App) {
         }
         s.starts = s.starts.saturating_add(1);
     });
-    if first {
+    // nx: in Nitro the user's own switch replaces Windows Explorer; the first start neither takes over nor asks (nx_control::FIRST_START_TAKES_OVER)
+    if first && crate::nx_control::FIRST_START_TAKES_OVER {
         FIRST_START_ASK.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
