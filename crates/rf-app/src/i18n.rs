@@ -364,9 +364,19 @@ fn nx_text(s: &str) -> Option<String> {
         return None;
     }
     let mut out = s.replace("RUSTYFILES_", "NITRO_EXPLORER_");
-    for (from, to) in [("rustyfiles.", "nitro-explorer."), ("rustyfiles-", "nitro-explorer-"), ("rustyfiles_", "nitro_explorer_")] {
+    for (from, to) in [("rustyfiles-", "nitro-explorer-"), ("rustyfiles_", "nitro_explorer_")] {
         out = out.replace(from, to);
     }
+    // a file name (rustyfiles.exe) takes the exe's name; a sentence's end ("... rustyfiles. Nada ...") the product's
+    let (mut files, mut rest) = (String::with_capacity(out.len()), out.as_str());
+    while let Some(i) = rest.find("rustyfiles.") {
+        let after = &rest[i + 11..];
+        files += &rest[..i];
+        files += if after.starts_with(|c: char| c.is_ascii_alphanumeric()) { "nitro-explorer." } else { "rustyfiles." };
+        rest = after;
+    }
+    files += rest;
+    let out = files;
     let (lower, mut at, mut named) = (out.to_ascii_lowercase(), 0, String::new());
     while let Some(i) = lower[at..].find("rustyfiles") {
         named += &out[at..at + i];
@@ -658,6 +668,11 @@ mod tests {
             assert_eq!(
                 nx_text("RUSTYFILES_CONFIG_DIR, rustyfiles.exe, rustyfiles-shellguard, rustyfiles_dialog").as_deref(),
                 Some("NITRO_EXPLORER_CONFIG_DIR, nitro-explorer.exe, nitro-explorer-shellguard, nitro_explorer_dialog")
+            );
+            assert_eq!(
+                nx_text("aprovechar al máximo rustyfiles. Nada se activa; usa rustyfiles.").as_deref(),
+                Some("aprovechar al máximo Nitro Explorer. Nada se activa; usa Nitro Explorer."),
+                "a sentence's end is the product's name, not the exe's"
             );
             assert_eq!(nx_text("Yeni klasör"), None);
             // whatever language another test has set: no upstream name is left, and the leaked text is made once
