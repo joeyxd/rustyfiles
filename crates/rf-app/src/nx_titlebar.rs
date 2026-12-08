@@ -33,13 +33,42 @@ pub fn tier(viewport_w: f32) -> Tier {
     }
 }
 
+#[cfg(test)]
 pub fn width(viewport_w: f32) -> f32 {
+    width_of(tier(viewport_w))
+}
+
+pub fn width_of(tier: Tier) -> f32 {
     let count = LABEL_WIDTHS.len() as f32;
-    match tier(viewport_w) {
+    match tier {
         Tier::FeaturesOnly => FEATURES_LABEL_WIDTH + GAP,
         Tier::Icons => (count + 1.) * (ICON_BUTTON + GAP),
         Tier::Labels => LABEL_WIDTHS.iter().sum::<f32>() + FEATURES_LABEL_WIDTH + (count + 1.) * GAP,
     }
+}
+
+fn smaller(tier: Tier) -> Option<Tier> {
+    match tier {
+        Tier::Labels => Some(Tier::Icons),
+        Tier::Icons => Some(Tier::FeaturesOnly),
+        Tier::FeaturesOnly => None,
+    }
+}
+
+/// The controls' tier and whether the tabs are icons, for `base` px of strip before the controls. Tabs give way first (they
+/// become icons at the tier the window's width picks); the controls give way only when even icon tabs would not fit, so the
+/// active tab, its name and its terminal button are never cut. As tabs open, both only ever get smaller.
+pub fn fit(viewport_w: f32, base: f32, tabs: usize) -> (Tier, bool) {
+    let mut tier = tier(viewport_w);
+    let strip = |tier| (base - width_of(tier)).max(120.);
+    let icons = super::nx_tabs::icon_mode(strip(tier), tabs);
+    while icons && !super::nx_tabs::icon_fits(strip(tier), tabs) {
+        match smaller(tier) {
+            Some(next) => tier = next,
+            None => break,
+        }
+    }
+    (tier, icons)
 }
 
 #[derive(Clone, Copy)]
@@ -62,9 +91,8 @@ impl Toggle {
     }
 }
 
-pub(super) fn render(viewport_w: f32, dual_on: bool, preview_on: bool, p: Palette, cx: &App) -> impl IntoElement + use<> {
+pub(super) fn render(tier: Tier, dual_on: bool, preview_on: bool, p: Palette, cx: &App) -> impl IntoElement + use<> {
     let s = cx.global::<Settings>();
-    let tier = tier(viewport_w);
     let toggles = [
         Toggle {
             id: "nx-dual-pane", label: tr("Panel doble", "Dual panel"), icon: L::Columns2, on: dual_on,
@@ -200,7 +228,19 @@ fn features_menu(tier: Tier, toggles: [Toggle; 5], pos: Point<Pixels>, w: &mut W
 
 #[cfg(test)]
 mod tests {
-    use super::{Tier, tier, width};
+    use super::{Tier, fit, tier, width};
+
+    #[test]
+    fn tabs_become_icons_first_then_the_controls_fold() {
+        // his window: 1295 px wide, 1073 px of strip before the controls (labels take 588)
+        assert_eq!(fit(1295., 1073., 4), (Tier::Labels, false));
+        assert_eq!(fit(1295., 1073., 5), (Tier::Labels, true));
+        assert_eq!(fit(1295., 1073., 9), (Tier::Labels, true));
+        assert_eq!(fit(1295., 1073., 10), (Tier::Icons, true));
+        assert_eq!(fit(1295., 1073., 40), (Tier::FeaturesOnly, true));
+        // one tab never turns into an icon, and never folds the controls
+        assert_eq!(fit(1295., 1073., 1), (Tier::Labels, false));
+    }
 
     #[test]
     fn titlebar_tier_boundaries() {

@@ -35,6 +35,8 @@ mod cloud_preview;
 mod device_preview;
 #[path = "nx_titlebar.rs"] // nx: keep title-bar controls with the fork.
 mod nx_titlebar; // nx: share the workspace's preview position action.
+#[path = "nx_tabs.rs"] // nx: too many tabs become icons.
+mod nx_tabs; // nx: icon tabs.
 // commands typed into the address field (setting `address_commands`): what the Enter handler does with text that is not a place
 #[path = "address_cmd.rs"]
 mod address_cmd;
@@ -871,6 +873,7 @@ pub struct Workspace {
     /// press closes the preview (issue 1458: the button stayed lit while the pane was gone).
     preview_no_room: bool,
     nx_pane_shown: bool, // nx: the preview pane was on screen in the last draw (the title bar's control shows it).
+    nx_features_tier: nx_titlebar::Tier, // nx: the controls' size that the top tab strip left room for.
     /// Space: big preview of the focused item over the file list.
     quick_look: Option<Entity<Preview>>,
     shelf: Entity<crate::shelf_view::ShelfView>,
@@ -2867,6 +2870,7 @@ impl Workspace {
             preview_open: prefs.preview_open,
             preview_no_room: false,
             nx_pane_shown: false, // nx: set by the first draw.
+            nx_features_tier: nx_titlebar::Tier::FeaturesOnly, // nx: set by the tab strip.
             shelf,
             shelf_open: false,
             address,
@@ -5633,8 +5637,13 @@ impl Workspace {
             .collect();
         let pinned_total: f32 = self.tabs.iter().zip(&pinned_ws).filter(|(t, _)| t.pinned).map(|(_, w)| w + control_margin).sum();
         let show_features = self.picker.is_none() && self.compact.is_none(); // nx: only normal windows get the controls.
-        let features_w = if show_features { nx_titlebar::width(self.viewport_w) } else { 0. }; // nx: leave room before the window buttons.
-        let tab_w = equal_tab_width((tab_strip_w - pinned_total - features_w).max(0.), self.tabs.len().saturating_sub(pinned_n), control_margin); // nx: reserve the controls' width.
+        let unpinned_n = self.tabs.len().saturating_sub(pinned_n); // nx: only unpinned tabs become icons; pinned ones stay narrow as they are.
+        let strip_base = tab_strip_w - pinned_total; // nx: the strip before the controls take their part (named pins are wider, issue 1724).
+        let (features_tier, icon_tabs) = if show_features { nx_titlebar::fit(self.viewport_w, strip_base, unpinned_n) } else { (nx_titlebar::Tier::FeaturesOnly, nx_tabs::icon_mode(strip_base.max(120.), unpinned_n)) }; // nx: tabs become icons first, then the controls fold.
+        self.nx_features_tier = features_tier; // nx: the title bar draws the controls at this size.
+        let features_w = if show_features { nx_titlebar::width_of(features_tier) } else { 0. }; // nx: leave room before the window buttons.
+        let strip = (strip_base - features_w).max(0.); // nx: reserve the controls' width.
+        let tab_w = equal_tab_width(strip, unpinned_n, control_margin); // nx: tabs share what the controls left.
         // Settings > Appearance > "Tabs as wide as their names" (issue 119): each tab its measured name plus its icon and buttons, within
         // the same limits; the buttons are in that width, so they always show
         let fit_names = cx.global::<crate::settings::Settings>().tabs_fit_names;
@@ -5646,7 +5655,8 @@ impl Workspace {
         let dual_tab_titles = cx.global::<crate::settings::Settings>().dual_pane_tab_titles;
         // Settings > Dual pane > "Other pane's folder when pointing at a dual-pane tab"
         let pane_card_on = cx.global::<crate::settings::Settings>().dual_pane_tab_card;
-        let roomy = fit_names || tab_w >= 110.;
+        let active_w = nx_tabs::active_width(strip, unpinned_n, TAB_MAX_W); // nx: the active tab keeps its name and buttons.
+        let roomy = fit_names || icon_tabs || tab_w >= nx_tabs::ROOMY_W; // nx: the only full tab among icons is wide enough.
         let close_buttons = cx.global::<crate::settings::Settings>().tab_close_buttons;
         let mut tab_claimed = false;
         let windows_theme = cx.global::<crate::settings::Settings>().windows_file_explorer_theme;
@@ -5733,6 +5743,8 @@ impl Workspace {
             } else {
                 tab_w
             };
+            let icon_tab = icon_tabs && i != self.active && !pinned; // nx: this tab shows only its icon.
+            let tab_w = if icon_tab { nx_tabs::ICON_W } else if icon_tabs && !fit_names && !pinned { active_w } else { tab_w }; // nx: icon or active width.
             rendered_tab_widths.push(tab_w);
             let active = i == self.active;
             let tab_h = if self.tab_lens { 32. } else { 28. };
@@ -5764,9 +5776,8 @@ impl Workspace {
                     // tab actions button on its left, issue 168: "the tabs should have some more space to the top, so the icons ... align")
                     .h(px(tab_h))
                     .w(px(tab_w))
-                    .pl_3()
-                    .pr(px(4. + end_room))
-                    .gap_2()
+                    .when(!icon_tab, |d| d.pl_3().pr(px(4. + end_room)).gap_2()) // nx: an icon tab centres its tile instead.
+                    .when(icon_tab, |d| d.justify_center()) // nx: centre the icon.
                     .items_center()
                     .when(pinned && !named_pin, |d| d.px(px(0.)).justify_center())
                     .when(named_pin, |d| d.px_2())
@@ -5795,9 +5806,11 @@ impl Workspace {
                     .when(ringed == Some(i), |d| {
                         d.child(div().absolute().inset_0().rounded(theme::RADIUS).border_2().border_color(p.accent))
                     })
+                    // nx: an icon tab shows its glyph alone; a whole tab keeps upstream's rule below.
+                    .when(icon_tab, |d| d.child(nx_tabs::glyph(shell_tab_icon.clone(), windows_home_tab, icon, &location, &title, p)))
                     // a narrow tab gives its icon's room to its name (issue 279: at the narrowest a tab showed only its icon and "…";
                     // the path is in its tip)
-                    .when(roomy, |d| {
+                    .when(roomy && !icon_tab, |d| {
                         d.child(match shell_tab_icon {
                             // an animated pack icon plays only with an element id (scoped to this tab's id)
                             Some(image) if image.frame_count() > 1 => img(image).size(icon::SM).flex_shrink_0().id("anim-icon").into_any_element(),
@@ -5806,7 +5819,7 @@ impl Workspace {
                             None => Icon::new(icon).size(icon::SM).text_color(if active { p.accent } else { p.text_secondary }).into_any_element(),
                         })
                     })
-                    .child(
+                    .when(!icon_tab, |d| d.child( // nx: an icon tab has no name.
                         div()
                             .flex_1()
                             .min_w_0()
@@ -5839,16 +5852,16 @@ impl Workspace {
                                     None => d.child(shown.clone()),
                                 },
                             }),
-                    )
+                    )) // nx: end of the name.
                     // the folder's whole path on hover (issue 162: "I am unable to see a way to see the full path on tabs")
                     // (a pinned tab shows no name, so its tooltip is the name, and the folder when the name is not the folder's)
                     // (the card under a dual-pane tab takes the place of the tooltip, which would stand over it)
-                    .when(!popups_open && other_pane.is_none() && (pinned || tab_dir.is_some()), |d| {
-                        d.tooltip(move |_, cx| rf_ui::tooltip::text(tab_tip(location.path(), pinned, custom.as_deref(), &shown), cx))
+                    .when(!popups_open && other_pane.is_none() && (pinned || icon_tab || tab_dir.is_some()), |d| { // nx: an icon tab shows no name either.
+                        d.tooltip(move |_, cx| rf_ui::tooltip::text(tab_tip(location.path(), pinned || icon_tab, custom.as_deref(), &shown), cx)) // nx: so its tip tells it.
                     })
                     .when(other_pane.is_some(), |d| d.on_hover(cx.listener(move |this, on: &bool, _, cx| this.tab_hovered(card_key, *on, cx))))
                     .when_some(pane_card.zip(other_pane.clone()), |d, (card, name)| d.child(tab_pane_card(card, name, tab_w, tab_h, &p)))
-                    .when_some(term_dir, |d, dir| {
+                    .when_some(term_dir.filter(|_| !icon_tab), |d, dir| { // nx: the terminal button stays on full tabs.
                         d.child(
                             div()
                                 .id(("tab-term", i))
@@ -5878,7 +5891,7 @@ impl Workspace {
                                 })),
                         )
                     })
-                    .when(close_buttons && !pinned, |d| d.child(
+                    .when(close_buttons && !pinned && !icon_tab, |d| d.child( // nx: an icon tab closes with a middle click or its menu.
                         div()
                             .id(("tab-close", i))
                             .size(px(22.))
@@ -6181,7 +6194,8 @@ impl Workspace {
                         }))
                     })
                     .when(show_features, |row| { // nx: pin the controls at the right edge.
-                        row.child(div().flex_1()).child(nx_titlebar::render(self.viewport_w - vtab_w, self.tabs[self.active].right.is_some(), self.nx_pane_shown, *p, cx)) // nx: show the active tab and preview state.
+                        let tier = if vertical_tabs { nx_titlebar::tier(self.viewport_w - vtab_w) } else { self.nx_features_tier }; // nx: the top strip chose it; with the tabs at the left the width does.
+                        row.child(div().flex_1()).child(nx_titlebar::render(tier, self.tabs[self.active].right.is_some(), self.nx_pane_shown, *p, cx)) // nx: show the active tab and preview state.
                     }), // nx: end title-bar controls.
         )
     }
