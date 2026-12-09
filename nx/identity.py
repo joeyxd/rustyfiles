@@ -177,7 +177,9 @@ RULES = [
     code("display: sign-in task description", "Starts rustyfiles when", "Starts Nitro Explorer when", 1),
     code("display: dialog DLL description", 'version_resource("rustyfiles Open and Save dialogs"', 'version_resource("Nitro Explorer Open and Save dialogs"', 1),
     code("display: shellguard description", 'version_resource("rustyfiles shell guard"', 'version_resource("Nitro Explorer shell guard"', 1),
-    code("display: DLL, guard and helper product name", r'\"ProductName\", \"rustyfiles\"', r'\"ProductName\", \"Nitro Explorer\"', 3),
+    # (the launcher since upstream 49f2f907: rf-launcher, the release's root exe in place of Velopack's stub)
+    code("display: DLL, guard, helper and launcher product name", r'\"ProductName\", \"rustyfiles\"', r'\"ProductName\", \"Nitro Explorer\"', 4),
+    code("display: launcher description", r'\"FileDescription\", \"rustyfiles launcher\"', r'\"FileDescription\", \"Nitro Explorer launcher\"', 1),
     code("display: helper description", 'version_resource("rustyfiles helper for', 'version_resource("Nitro Explorer helper for', 1),
     code("display: helper task description", "<Description>rustyfiles:", "<Description>Nitro Explorer:", 1),
     code("display: sign-in task text", "in rustyfiles (Start with Windows)", "in Nitro Explorer (Start with Windows)", 1),
