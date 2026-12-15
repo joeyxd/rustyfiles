@@ -14,7 +14,9 @@ use rf_core::Location;
 use crate::theme::{self, Palette};
 
 /// Below this width a tab hides its terminal button (workspace.rs `roomy`): icon tabs start there, so every full tab has it.
-pub const ROOMY_W: f32 = 110.;
+/// The icon, the two buttons (the terminal one keeps its place even where it waits for the pointer) and the gaps take 98 px: at
+/// 110 a full tab had 12 px left for its name and every tab read "…".
+pub const ROOMY_W: f32 = 150.;
 /// An icon tab: the tile and its margins.
 pub const ICON_W: f32 = 36.;
 /// The active tab among icon tabs: never narrower than this, so its name and buttons show.
@@ -134,9 +136,9 @@ mod tests {
 
     #[test]
     fn tabs_turn_to_icons_only_when_they_would_hide_their_buttons() {
-        // 900 px of strip: 7 tabs get 124 px each (full), 8 get 108 px (icons)
-        assert!(!icon_mode(900., 7));
-        assert!(icon_mode(900., 8));
+        // 900 px of strip: 5 tabs get 175 px each (full), 6 get 145 px (icons)
+        assert!(!icon_mode(900., 5));
+        assert!(icon_mode(900., 6));
         // one tab never becomes an icon, however narrow the window
         assert!(!icon_mode(60., 1));
     }
@@ -150,6 +152,13 @@ mod tests {
         // 7 icons and the narrowest active tab: 7 * 40 + 150 + 8 = 438 px
         assert!(icon_fits(438., 8));
         assert!(!icon_fits(437., 8));
+    }
+
+    #[test]
+    fn a_full_tab_has_room_for_a_name() {
+        // pl_3 + pr_1, the icon, the terminal and close buttons, three gap_2
+        let chrome = 12. + 4. + 14. + 22. + 22. + 3. * 8.;
+        assert!(ROOMY_W - chrome >= 50., "a short folder name, not an ellipsis");
     }
 
     #[test]

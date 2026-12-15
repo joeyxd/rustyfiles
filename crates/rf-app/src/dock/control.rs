@@ -73,6 +73,7 @@ pub fn plan(wanted: bool, running: bool) -> Step {
 
 /// `RUSTYFILES_NO_DOCK=1`: this rustyfiles never starts or stops a dock (automated runs, a second copy for testing).
 fn disabled_by_environment() -> bool {
+    !crate::nx_product::UPSTREAM_DESKTOP || // nx: never beside Nitro's dock
     std::env::var_os("NITRO_EXPLORER_NO_DOCK").is_some_and(|v| !v.is_empty() && v != "0")
 }
 

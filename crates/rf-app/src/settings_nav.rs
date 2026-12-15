@@ -88,7 +88,7 @@ pub const CATS: [(Cat, L, &str); 12] = [
     (Cat::ContextMenu, L::Menu, "Sağ tık menüsü"),
     (Cat::Input, L::Keyboard, "Klavye ve fare"),
     (Cat::Search, L::Search, "Arama"),
-    (Cat::Shell, L::PanelBottom, "Dock ve kabuk"),
+    (Cat::Shell, crate::nx_product::SHELL_CATEGORY.0, crate::nx_product::SHELL_CATEGORY.1), // nx: named for the page that is left
     (Cat::Look, L::Eye, "DirectLook"),
     (Cat::Addons, L::Package, "Eklentiler"),
     (Cat::Advanced, L::Wrench, "Gelişmiş"),
@@ -193,7 +193,8 @@ pub fn on_this_system(sub: Sub) -> bool {
 
 /// A category's sub-pages that are ready, in order.
 pub fn subs(cat: Cat) -> Vec<&'static SubInfo> {
-    SUBS.iter().filter(|i| i.cat == cat && i.ready && on_this_system(i.sub)).collect()
+    // nx: and not the Dock's and the desktop's (nx_product)
+    SUBS.iter().filter(|i| i.cat == cat && i.ready && on_this_system(i.sub) && crate::nx_product::page_shown(i.sub)).collect()
 }
 
 /// Where Settings stands: a category, and in it a sub-page or (`None`) the category's list of cards.

@@ -110,8 +110,8 @@ pub(super) fn render(tier: Tier, dual_on: bool, preview_on: bool, p: Palette, cx
             run: |w, cx| w.dispatch_action(Box::new(TogglePreview), cx), shortcut: Some("Alt+P"),
         },
         Toggle {
-            id: "nx-age-colors", label: tr("Antigüedad", "Age colours"), icon: L::CalendarClock, on: s.age_colors,
-            run: |_, cx| settings::update(cx, |s| s.age_colors = !s.age_colors), shortcut: None,
+            id: "nx-age-colors", label: tr("Antigüedad", "Age colours"), icon: L::CalendarClock, on: crate::nx_age::is_on(s),
+            run: |_, cx| settings::update(cx, crate::nx_age::toggle), shortcut: None,
         },
         Toggle {
             id: "nx-git-column", label: "Git", icon: L::GitBranch, on: s.columns.git,
@@ -124,6 +124,7 @@ pub(super) fn render(tier: Tier, dual_on: bool, preview_on: bool, p: Palette, cx
         group.children(toggles.into_iter().zip(LABEL_WIDTHS).map(|(toggle, label_width)| {
             let tip = match toggle.id {
                 "nx-git-column" => tr("Columna de estado Git (solo dentro de un repositorio)", "Git status column (only inside a repository)").into(),
+                "nx-age-colors" => tr("Antigüedad en colores (clic derecho: la fecha o el elemento entero)", "Age in colours (right click: the date or the whole item)").into(),
                 _ => match toggle.shortcut {
                     Some(shortcut) => format!("{} ({shortcut})", toggle.label).into(),
                     None => toggle.label.into(),
@@ -138,6 +139,13 @@ pub(super) fn render(tier: Tier, dual_on: bool, preview_on: bool, p: Palette, cx
                         .on_mouse_up(MouseButton::Right, |ev, w, cx| {
                             cx.stop_propagation();
                             preview_menu(menu_pos(ev.position.x), w, cx);
+                        })
+                })
+                .when(toggle.id == "nx-age-colors", |d| {
+                    d.on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+                        .on_mouse_up(MouseButton::Right, |ev, w, cx| {
+                            cx.stop_propagation();
+                            age_menu(menu_pos(ev.position.x), w, cx);
                         })
                 })
         }))
@@ -179,6 +187,19 @@ fn preview_menu(pos: Point<Pixels>, w: &mut Window, cx: &mut App) {
         (PreviewPos::Right, tr("A la derecha", "Right"), L::PanelRight),
     ].into_iter().map(|(position, label, icon)| {
         Item::action(label, MenuIcon::Lucide(icon), move |_, cx| preview_dock::set_preview_position(cx, position)).checked(current == position)
+    }).collect();
+    fluent_menu::show_context(Menu { quick: Vec::new(), items }, pos, w, cx);
+}
+
+/// The two looks of age: our coloured dates and upstream's heatmap.
+fn age_menu(pos: Point<Pixels>, w: &mut Window, cx: &mut App) {
+    let s = cx.global::<Settings>();
+    let (dates, whole) = (crate::nx_age::colours_dates(s), s.heatmap);
+    let items = [
+        (false, dates, tr("Colorear la fecha", "Colour the date"), L::CalendarClock),
+        (true, whole, tr("Colorear el elemento entero", "Tint the whole item"), L::Rows2),
+    ].into_iter().map(|(whole_item, on, label, icon)| {
+        Item::action(label, MenuIcon::Lucide(icon), move |_, cx| settings::update(cx, |s| crate::nx_age::choose(s, whole_item))).checked(on)
     }).collect();
     fluent_menu::show_context(Menu { quick: Vec::new(), items }, pos, w, cx);
 }
@@ -233,8 +254,8 @@ mod tests {
     #[test]
     fn tabs_become_icons_first_then_the_controls_fold() {
         // his window: 1295 px wide, 1073 px of strip before the controls (labels take 588)
-        assert_eq!(fit(1295., 1073., 4), (Tier::Labels, false));
-        assert_eq!(fit(1295., 1073., 5), (Tier::Labels, true));
+        assert_eq!(fit(1295., 1073., 3), (Tier::Labels, false));
+        assert_eq!(fit(1295., 1073., 4), (Tier::Labels, true));
         assert_eq!(fit(1295., 1073., 9), (Tier::Labels, true));
         assert_eq!(fit(1295., 1073., 10), (Tier::Icons, true));
         assert_eq!(fit(1295., 1073., 40), (Tier::FeaturesOnly, true));

@@ -10309,7 +10309,7 @@ impl FolderView {
         let vis = self.visible_cols(cx);
         let show_date = vis.modified;
         let age_now = vis.modified_age.then(now_ms);
-        let date_now = (show_date && prefs.age_colors).then(now_ms); // nx: the clock reading of our date colours (age_now is the badge column's).
+        let date_now = (show_date && crate::nx_age::colours_dates(prefs)).then(now_ms); // nx: the clock reading of our date colours (age_now is the badge column's).
         let show_created = vis.created;
         let show_type = vis.kind;
         let show_size = vis.size;

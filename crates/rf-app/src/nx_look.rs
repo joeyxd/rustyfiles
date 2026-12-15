@@ -80,6 +80,22 @@ fn is_light(color: u32) -> bool {
     0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0) > 0.55
 }
 
+/// WCAG's relative luminance.
+fn luminance(color: u32) -> f32 {
+    let channel = |shift: u32| {
+        let c = f32::from(((color >> shift) & 0xff) as u8) / 255.0;
+        if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+}
+
+/// The tint where it is ink (button names, icons, the selected tab's folder): a dark one (his #4400ff) is lifted towards white
+/// until it reads on the glass, 4.5 to 1. The washes and the selection keep the tint itself.
+fn legible(tint: u32) -> u32 {
+    let ground = luminance(0x0a101b) + 0.05;
+    (0..=20).map(|step| mix(tint, 0xffffff, 1.0 - step as f32 * 0.05)).find(|c| (luminance(*c) + 0.05) / ground >= 4.5).unwrap_or(0xffffff)
+}
+
 /// The Board's colours, value for value: ink lifted by the neon (`--crystal-neon-light`, up to 55 % white),
 /// the secondary and muted text mixed towards the Board's blue-greys, the glass a deep navy at the Look's
 /// opacity, and the tint as the accent, the selection and the active tab, lit brighter as the neon grows.
@@ -102,8 +118,9 @@ fn map_palette(palette: &mut Palette, look: Look) {
     palette.divider = hexa(0xffffff, 0.07);
     palette.hover = hexa(0xffffff, 0.06);
     palette.pressed = hexa(0xffffff, 0.10);
-    palette.accent = hexa(look.tint, 1.0);
-    palette.accent_text = if is_light(look.tint) { hexa(0x05080f, 0.92) } else { hexa(0xffffff, 0.95) };
+    let accent = legible(look.tint);
+    palette.accent = hexa(accent, 1.0);
+    palette.accent_text = if is_light(accent) { hexa(0x05080f, 0.92) } else { hexa(0xffffff, 0.95) };
     palette.selection = hexa(look.tint, 0.16 + glow * 0.08);
     palette.selection_border = hexa(look.tint, 0.45 + glow * 0.45);
     palette.tab_active = hexa(look.tint, 0.10 + glow * 0.06);
@@ -319,6 +336,23 @@ mod tests {
         assert_eq!(mix(0xffffff, 0x000000, 0.0), 0x000000);
         assert_eq!(mix(0xeef2f8, 0x3f5579, 0.60), 0xa8b3c5, "the Board's own #a8b3c5");
         assert!(is_light(0x22d3ee) && !is_light(0xee2098) && !is_light(0x05080f));
+    }
+
+    #[test]
+    fn a_dark_tint_is_lifted_until_it_reads_and_the_others_stay() {
+        for tint in [0xee2098, 0x22d3ee, 0xfa9200, 0xffffff] {
+            assert_eq!(legible(tint), tint, "{tint:06x}");
+        }
+        for tint in [0x4400ff, 0x000000, 0x7a0000] {
+            let lifted = legible(tint);
+            assert_ne!(lifted, tint);
+            assert!((luminance(lifted) + 0.05) / (luminance(0x0a101b) + 0.05) >= 4.5, "{lifted:06x}");
+        }
+        let mut palette = Palette::dark();
+        let look = Look { tint: 0x4400ff, glow: 0, ..parse(VALID.as_bytes()).unwrap() };
+        map_palette(&mut palette, look);
+        assert_eq!(palette.accent, hexa(legible(0x4400ff), 1.0));
+        assert_eq!(palette.selection, hexa(0x4400ff, 0.16), "the selection keeps the tint");
     }
 
     #[test]

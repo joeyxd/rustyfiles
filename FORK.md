@@ -61,6 +61,10 @@ All new functionality follows these principles:
   changed line carries a `// nx:` comment.
 - Never move or reorder upstream's code. Remember a value from the last draw instead (as `nx_pane_shown` does).
 - Names change only through `nx/identity.py`, never by hand, so a renamed line is never a conflict.
+- What Nitro already has in another place (the dock, Start, the desktop, the Windows shell) is switched off and hidden in one
+  file, `nx_product.rs`. After a sync, look for a new page, mode or switch of upstream's that brings one of them back.
+- When upstream builds something we already had, the two become one control with one state (as `nx_age.rs` does with
+  upstream's heatmap), never two switches for the same thing.
 - Our texts go through `nx_i18n::tr`, never into upstream's locale files. Our defaults go into `nx_defaults`.
 
 ## Upstream files we touch
@@ -72,7 +76,9 @@ All new functionality follows these principles:
 | `crates/rf-app/src/lib.rs` | Our modules, the smaller minimum window, `--control`, the start of the Look and the control door |
 | `crates/rf-app/src/workspace.rs` | Icon tabs, the switches in the title bar, the Look's wash behind the window |
 | `crates/rf-app/src/settings.rs` | Two settings of ours, our defaults once per config, the glass values from the Look |
-| `crates/rf-app/src/settings_view.rs` | The switch for age colours |
+| `crates/rf-app/src/settings_view.rs` | The switch for age colours beside upstream's heatmap; no page, mode or link of upstream's desktop parts |
+| `crates/rf-app/src/settings_nav.rs` | The Dock's and the desktop's pages are not listed |
+| `crates/rf-app/src/dock/control.rs` | Upstream's Dock never starts beside Nitro's |
 | `crates/rf-app/src/folder_view.rs` | Age colours on the Modified column |
 | `crates/rf-app/src/theme.rs` | The Look's ink and opacity on the palette |
 | `crates/rf-app/src/i18n.rs` | The product's name in translated texts |

@@ -476,7 +476,9 @@ fn collect(p: &Palette, s: &Settings, cx: &mut App) -> Vec<Found> {
     for (page, _, _) in PAGES {
         let _ = page_parts(page, p, s, cx);
     }
-    COLLECT.with(|c| c.borrow_mut().take()).unwrap_or_default()
+    let mut found = COLLECT.with(|c| c.borrow_mut().take()).unwrap_or_default();
+    found.retain(|f| crate::nx_product::page_shown(f.sub)); // nx: the search finds no page that is not listed
+    found
 }
 
 /// The old flat page a sub-page is the home of (`nav::from_old`'s other way): its experimental mark and Ferry's "seen" come from it.
@@ -1589,8 +1591,9 @@ pub(crate) fn mark_found(title: String, window: &mut Window, cx: &mut App) {
 /// "İlgili ayarlar" at the end of a sub-page (`settings_related`): each a row with the setting's title and where it is; a click
 /// opens that sub-page with the row marked.
 fn related_rows(p: &Palette, sub: Sub) -> Vec<AnyElement> {
-    // (a link to a page this system leaves out would open an empty page: the Dock's on Linux)
-    let links: Vec<_> = crate::settings_related::related(sub).iter().copied().filter(|&(to, _)| nav::on_this_system(to)).collect();
+    // (a link to a page this system leaves out would open an empty page: the Dock's on Linux; nx: nor to a page that is not listed)
+    let links: Vec<_> = crate::settings_related::related(sub).iter().copied()
+        .filter(|&(to, _)| nav::on_this_system(to) && crate::nx_product::page_shown(to)).collect();
     if links.is_empty() {
         return Vec::new();
     }
@@ -2113,7 +2116,7 @@ fn run_mode_card(p: &Palette, s: &Settings) -> AnyElement {
             )
     };
     let mut tiles: Vec<AnyElement> = Vec::new();
-    for m in Mode::ALL.into_iter().filter(|m| *m != Mode::Shell || guard.is_some()) {
+    for m in Mode::ALL.into_iter().filter(|m| *m != Mode::Shell || guard.is_some()).filter(|m| crate::nx_product::mode_shown(*m)) { // nx: Nitro has the dock
         let (id, icon, line) = match m {
             Mode::Beside => ("run-mode-beside", L::AppWindow, t!("Yalnızca uygulama")),
             Mode::Instead => ("run-mode-instead", L::FolderOpen, t!("Klasörler ve Win+E rustyfiles'ta")),
@@ -3989,6 +3992,13 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             Some(t!("Her öğenin kutusu ne kadar yakın zamanda değiştirildiğine göre hafifçe renklenir: en yeniler kırmızı, sonra turuncu, sarı, yeşil ve mavi; beş yıl ve daha eski olanlar mor. Sırala ve gruplandır menüsünden de açılıp kapatılır.")),
             sw("heatmap", p, s.heatmap, |s, v| s.heatmap = v),
         )),
+        (ag(AppearanceGroup::Files), card( // nx: the lighter look of the same thing, beside it
+            p,
+            L::CalendarClock,
+            crate::nx_i18n::tr("Colorear las fechas por antigüedad", "Colour dates by age"),
+            Some(crate::nx_i18n::tr("Solo la fecha de modificación, en la vista Detalles. Con el mapa de calor activo se colorea el elemento entero.", "Only the Modified date, in the Details view. With the heatmap on, the whole item is tinted instead.")),
+            sw("nx-age-colors", p, s.age_colors, |s, v| s.age_colors = v),
+        )),
         (ag(AppearanceGroup::Files), card(
             p,
             L::Columns3,
@@ -4988,7 +4998,6 @@ fn layout(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             ),
         ),
         section(p, t!("Ayrıntılar görünümü")),
-        card(p, L::CalendarClock, crate::nx_i18n::tr("Colorear las fechas por antigüedad", "Colour dates by age"), None, sw("nx-age-colors", p, s.age_colors, |s, v| s.age_colors = v)), // nx: switch for Modified date colours.
     ];
     let c = s.columns.clone();
     let pp = *p;
@@ -6926,7 +6935,9 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     part_at(out.len(), Sub::Integration);
     // (not in the Store edition: Winlogon would have to start the guard from the package's folder, which changes with every Store
     // update, and a sign-in whose shell is gone falls back to Explorer only through that same guard)
-    if let Some(guard) = std::env::current_exe().ok().and_then(|e| rf_win::shell_switch::guard_next_to(&e)).filter(|_| !rf_win::package::is_packaged()) {
+    if let Some(guard) = std::env::current_exe().ok().and_then(|e| rf_win::shell_switch::guard_next_to(&e)).filter(|_| !rf_win::package::is_packaged())
+        .filter(|g| crate::nx_product::UPSTREAM_DESKTOP || rf_win::shell_switch::is_on(g)) // nx: offered only to turn it off
+    {
         let on = rf_win::shell_switch::is_on(&guard);
         out.push(card(
             p,

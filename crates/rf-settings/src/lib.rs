@@ -2395,6 +2395,7 @@ pub struct Settings {
     pub ferry_auto_accept_trusted: bool,
     pub nx_defaults: u32, // nx: records the Nitro defaults already applied.
     pub age_colors: bool, // nx: controls colour in the Modified column.
+    pub age_whole_item: bool, // nx: the look of age that was on last (nx_age).
 }
 
 /// Settings -> General: closing the window's only tab.
@@ -2937,6 +2938,7 @@ impl Default for Settings {
             ferry_auto_accept_trusted: true,
             nx_defaults: 0, // nx: fresh and older settings need the Nitro migration.
             age_colors: true, // nx: age colours start enabled.
+            age_whole_item: false, // nx: the dates, not the whole item.
         }
     }
 }
@@ -3480,9 +3482,10 @@ impl Settings {
             }
             self.seasonal_snow_density = SnowDensity::Normal;
         }
-        // nx: apply the fork's defaults once per config (rf-app nx_defaults::apply, handed over first thing in rf-app's main;
-        // this crate cannot reach rf-app). Never in a test build: upstream's tests compare what a first save writes with
-        // upstream's own keys (dock::parts); nx_defaults' tests call apply() themselves.
+        // nx: apply the fork's defaults once per config, and keep upstream's Dock off beside Nitro's (rf-app nx_defaults::apply
+        // and nx_product::on_load, handed over first thing in rf-app's main; this crate cannot reach rf-app). Never in a test
+        // build: upstream's tests compare what a first save writes with upstream's own keys (dock::parts); nx_defaults' and
+        // nx_product's tests call their steps themselves.
         if let Some(nx) = NX_MIGRATE.get() {
             nx(self);
         }
