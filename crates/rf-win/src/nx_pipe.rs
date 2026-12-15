@@ -28,6 +28,9 @@ const TOO_LONG: &str = r#"{"ok":false,"error":"Request exceeds 64 KiB"}"#;
 const PIPE_ENV: &str = "NITRO_EXPLORER_CONTROL_PIPE";
 const POLL: Duration = Duration::from_millis(10);
 const CLIENT_LIMIT: Duration = Duration::from_secs(10);
+/// How long a copy that is still closing may keep the pipe's name, and how often it is looked at.
+const NAME_WAIT: Duration = Duration::from_secs(60);
+const NAME_POLL: Duration = Duration::from_millis(200);
 type WatchedClient = (Instant, Weak<OwnedHandle>);
 
 fn default_name() -> String {
@@ -66,6 +69,19 @@ fn listener(name: &[u16], sd: &Descriptor, first: bool) -> Option<File> {
     (!pipe.is_invalid()).then(|| unsafe { File::from_raw_handle(pipe.0) })
 }
 
+/// The first listener once the name is free. Only one process may hold the name, and after a restart or an update the old copy can
+/// take seconds to end on a busy PC: without this wait the new copy had no control door until its next start.
+fn listener_when_free(name: &[u16], sd: &Descriptor, wait: Duration) -> Option<File> {
+    let started = Instant::now();
+    loop {
+        std::thread::sleep(NAME_POLL.min(wait.checked_sub(started.elapsed())?));
+        if let Some(pipe) = listener(name, sd, true) {
+            log::info!("control pipe: its name is free after {} ms", started.elapsed().as_millis());
+            return Some(pipe);
+        }
+    }
+}
+
 pub fn serve(handler: impl Fn(String) -> String + Send + Sync + 'static) -> bool {
     serve_with_deadline(move |line, _| handler(line))
 }
@@ -88,13 +104,17 @@ fn serve_at(name: &str, limit: Duration, handler: impl Fn(String, Instant) -> St
     }
     let sd = Descriptor(sd.0 as usize);
     let name = wide(name);
-    let Some(mut pipe) = listener(&name, &sd, true) else { return false };
+    let free_now = listener(&name, &sd, true);
     let (watch, clients) = mpsc::channel();
     if std::thread::Builder::new().name("nx-control-watchdog".into()).spawn(move || watch_clients(clients)).is_err() {
         return false;
     }
     let handler = Arc::new(handler);
     std::thread::Builder::new().name("nx-control-pipe".into()).spawn(move || {
+        let Some(mut pipe) = free_now.or_else(|| listener_when_free(&name, &sd, NAME_WAIT)) else {
+            log::warn!("control pipe: another copy keeps its name, this one has no control door");
+            return;
+        };
         loop {
             let handle = HANDLE(pipe.as_raw_handle());
             let connected = match unsafe { ConnectNamedPipe(handle, None) } {
@@ -266,6 +286,19 @@ mod tests {
         let wait = Duration::from_secs(1);
         assert_eq!(ask_at(&name, &"x".repeat(LIMIT + 1), wait).as_deref(), Some(TOO_LONG));
         assert_eq!(ask_at(&name, &"x".repeat(LIMIT), wait).as_deref(), Some(r#"{"ok":true}"#));
+    }
+
+    #[test]
+    fn a_new_copy_waits_for_the_name_of_the_one_that_is_closing() {
+        let name = test_name();
+        let mut sd = PSECURITY_DESCRIPTOR::default();
+        let text = wide(sddl(&crate::dock::startuser::current_sid().unwrap()));
+        unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(PCWSTR(text.as_ptr()), SDDL_REVISION_1, &mut sd, None) }.unwrap();
+        let old = listener(&wide(&name), &Descriptor(sd.0 as usize), true).expect("the old copy's door");
+        assert!(serve_at(&name, CLIENT_LIMIT, |line, _| line));
+        std::thread::sleep(Duration::from_millis(500));
+        drop(old);
+        assert_eq!(ask_at(&name, "are you there", Duration::from_secs(5)).as_deref(), Some("are you there"));
     }
 
     fn wait_for_disconnect(pipe: &File) {
