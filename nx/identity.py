@@ -29,7 +29,9 @@ TRAILING_COMMENT = re.compile(rb"\s//")
 # What the generic rules leave alone: sample data of other crates, the translation tables and the i18n hook itself, and
 # dock/parts.rs, whose only such lines are tests of translated text (a test build keeps upstream's texts: i18n.rs nx_named).
 GENERIC_EXCLUDE = ("crates/rf-core/*", "crates/rf-mac/*", "crates/rf-app/src/i18n.rs", "crates/rf-app/src/i18n_en.rs",
-                   "crates/rf-app/src/dock/parts.rs")
+                   "crates/rf-app/src/dock/parts.rs",
+                   # (Quick Jump, upstream 1.2: the name stands only in its tests' sample paths and in comments)
+                   "crates/rf-app/src/quick_jump.rs")
 
 
 class Rule:
@@ -149,7 +151,9 @@ RULES = [
     text("rc: exe internal name", "crates/rf-app/rustyfiles.rc", 'VALUE "InternalName", "rustyfiles"', 'VALUE "InternalName", "nitro-explorer"', 1),
     text("rc: directlook file name", "crates/rf-app/directlook.rc", 'VALUE "OriginalFilename", "directlook.exe"', 'VALUE "OriginalFilename", "nitro-explorer-directlook.exe"', 1),
     text("rc: directlook internal name", "crates/rf-app/directlook.rc", 'VALUE "InternalName", "directlook"', 'VALUE "InternalName", "nitro-explorer-directlook"', 1),
-    code("directlook.exe file name", '"directlook.exe"', '"nitro-explorer-directlook.exe"', "3+"),
+    code("directlook.exe file name", '"directlook.exe"', '"nitro-explorer-directlook.exe"', "2+"),
+    # (since upstream 8709937d the name is put together with the platform's ending, for its Linux build)
+    code("directlook file name without its ending", 'format!("directlook{}"', 'format!("nitro-explorer-directlook{}"', 1, globs="crates/rf-app/src/look/ipc.rs"),
     code("directlook single-instance name", 'pub const APP: &str = "directlook";', 'pub const APP: &str = "nitro-explorer-directlook";', 1, globs="crates/rf-app/src/look/ipc.rs"),
     code("directlook start-with-Windows value", r'(?<=_with_windows_as\()"DirectLook"', '"nitro-explorer-directlook"', "4+", regex=True),
     # --- environment variables
@@ -182,6 +186,11 @@ RULES = [
     code("display: launcher description", r'\"FileDescription\", \"rustyfiles launcher\"', r'\"FileDescription\", \"Nitro Explorer launcher\"', 1),
     code("display: helper description", 'version_resource("rustyfiles helper for', 'version_resource("Nitro Explorer helper for', 1),
     code("display: helper task description", "<Description>rustyfiles:", "<Description>Nitro Explorer:", 1),
+    code("display: helper file description (en)", '"rustyfiles administrator helper"', '"Nitro Explorer administrator helper"', 2, globs="crates/rf-elevate/src/win.rs"),
+    code("display: helper file description (tr)", '"rustyfiles yönetici yardımcısı"', '"Nitro Explorer yönetici yardımcısı"', 2, globs="crates/rf-elevate/src/win.rs"),
+    code("display: converter's usage line", "usage: rustyfiles convert", "usage: nitro-explorer convert", 1),
+    code("display: converter's workbook error", "not a workbook rustyfiles can read", "not a workbook Nitro Explorer can read", 1),
+    code("display: PDF producer", "/Producer (rustyfiles) /Creator (rustyfiles)", "/Producer (Nitro Explorer) /Creator (Nitro Explorer)", 2),
     code("display: sign-in task text", "in rustyfiles (Start with Windows)", "in Nitro Explorer (Start with Windows)", 1),
     # --- file names, pipes, locks, events, classes, registry
     code("program file name", "rustyfiles.exe", "nitro-explorer.exe", "20+"),
@@ -213,10 +222,14 @@ RULES = [
     code("pairing: key label", 'b"rustyfiles nearby pairing"', 'b"nitro-explorer nearby pairing"', 1),
     code("internal location tags", r'"rustyfiles:downloads"', '"nitro-explorer:downloads"', 1, globs="crates/rf-app/src/workspace.rs"),
     code("internal location tags (core)", r'"rustyfiles:downloads"', '"nitro-explorer:downloads"', 1, globs="crates/rf-core/src/history.rs", exclude=()),
-    code("exact name (folders, keys, groups)", '"rustyfiles"', '"nitro-explorer"', "20+", exclude=GENERIC_EXCLUDE + ("crates/rf-app/src/hyperdownload.rs",)),
+    code("exact name (folders, keys, groups)", '"rustyfiles"', '"nitro-explorer"', "20+", exclude=GENERIC_EXCLUDE + ("crates/rf-app/src/hyperdownload.rs",
+         # (who made an add-on is data from addons.json, and its badge is upstream's credit: both stay theirs)
+         "crates/rf-app/src/addons.rs", "crates/rf-app/src/addons_page.rs")),
     # --- updates and add-ons
     Rule("updates: never ask upstream", "crates/rf-app/src/installer.rs", r"fn manager\(\) -> Option<UpdateManager> \{(?! if true)", "fn manager() -> Option<UpdateManager> { if true { return None; } /* nx: Nitro Explorer never asks upstream for updates */", 1, regex=True),
     text("add-ons: our list", "crates/rf-app/src/addons.rs", "https://raw.githubusercontent.com/gelenmedya/rustyfiles/main/addons.json", "https://raw.githubusercontent.com/joeyxd/rustyfiles/main/addons.json", 1),
+    # (the themes market since upstream 1.2: the list lives on our own branch, so it is there once that is pushed)
+    text("themes market: our list", "crates/rf-app/src/themes_market.rs", 'MANIFEST_URL: &str = "https://raw.githubusercontent.com/gelenmedya/rustyfiles/main/themes.json"', 'MANIFEST_URL: &str = "https://raw.githubusercontent.com/joeyxd/rustyfiles/refs/heads/nitro/main/themes.json"', 1),
 ]
 
 
