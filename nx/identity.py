@@ -227,8 +227,8 @@ RULES = [
          "crates/rf-app/src/addons.rs", "crates/rf-app/src/addons_page.rs")),
     # --- updates and add-ons
     Rule("updates: never ask upstream", "crates/rf-app/src/installer.rs", r"fn manager\(\) -> Option<UpdateManager> \{(?! if true)", "fn manager() -> Option<UpdateManager> { if true { return None; } /* nx: Nitro Explorer never asks upstream for updates */", 1, regex=True),
-    text("add-ons: our list", "crates/rf-app/src/addons.rs", "https://raw.githubusercontent.com/gelenmedya/rustyfiles/main/addons.json", "https://raw.githubusercontent.com/joeyxd/rustyfiles/main/addons.json", 1),
-    # (the themes market since upstream 1.2: the list lives on our own branch, so it is there once that is pushed)
+    # (both lists are read from our own branch: the fork's `main` is never moved, its copy stays as old as the fork)
+    text("add-ons: our list", "crates/rf-app/src/addons.rs", "https://raw.githubusercontent.com/gelenmedya/rustyfiles/main/addons.json", "https://raw.githubusercontent.com/joeyxd/rustyfiles/refs/heads/nitro/main/addons.json", 1),
     text("themes market: our list", "crates/rf-app/src/themes_market.rs", 'MANIFEST_URL: &str = "https://raw.githubusercontent.com/gelenmedya/rustyfiles/main/themes.json"', 'MANIFEST_URL: &str = "https://raw.githubusercontent.com/joeyxd/rustyfiles/refs/heads/nitro/main/themes.json"', 1),
 ]
 
