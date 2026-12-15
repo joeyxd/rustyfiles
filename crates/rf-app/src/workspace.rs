@@ -3265,8 +3265,8 @@ impl Workspace {
             return;
         }
         let view = self.new_view(loc, window, cx);
-        view.update(cx, |v, _| v.dual = true);
-        self.tabs[ix].left.update(cx, |v, _| v.dual = true);
+        view.update(cx, |v, _| (v.dual, v.nx_second) = (true, true)); // nx: which pane is the right one.
+        self.tabs[ix].left.update(cx, |v, _| (v.dual, v.nx_second) = (true, false)); // nx: and which the left.
         self.tabs[ix].right = Some(view);
         self.tabs[ix].right_active = active;
     }
@@ -3846,8 +3846,8 @@ impl Workspace {
                 return; // Pickers and Settings stay single-pane (issues 281, 1005)
             }
             let view = self.new_view(loc, window, cx);
-            view.update(cx, |v, _| v.dual = true);
-            self.tabs[ix].left.update(cx, |v, _| v.dual = true);
+            view.update(cx, |v, _| (v.dual, v.nx_second) = (true, true)); // nx: which pane is the right one.
+            self.tabs[ix].left.update(cx, |v, _| (v.dual, v.nx_second) = (true, false)); // nx: and which the left.
             self.tabs[ix].right = Some(view);
             self.tabs[ix].right_active = true;
         }

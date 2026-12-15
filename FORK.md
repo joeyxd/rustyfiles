@@ -79,7 +79,7 @@ All new functionality follows these principles:
 | `crates/rf-app/src/settings_view.rs` | The switch for age colours beside upstream's heatmap; no page, mode or link of upstream's desktop parts |
 | `crates/rf-app/src/settings_nav.rs` | The Dock's and the desktop's pages are not listed |
 | `crates/rf-app/src/dock/control.rs` | Upstream's Dock never starts beside Nitro's |
-| `crates/rf-app/src/folder_view.rs` | Age colours on the Modified column |
+| `crates/rf-app/src/folder_view.rs` | Age colours on the Modified column; Home's Quick setup only in the left pane |
 | `crates/rf-app/src/theme.rs` | The Look's ink and opacity on the palette |
 | `crates/rf-app/src/i18n.rs` | The product's name in translated texts |
 | `crates/rf-app/src/installer.rs` | The first start never replaces Windows Explorer |

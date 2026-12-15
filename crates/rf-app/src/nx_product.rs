@@ -14,8 +14,20 @@ use crate::settings_nav::Sub;
 /// Whether upstream's own desktop parts run and are offered. A test build keeps them: upstream's tests are about them.
 pub(crate) const UPSTREAM_DESKTOP: bool = cfg!(test);
 
-/// The "Dock and shell" category of Settings: with the Dock and the desktop away it holds one page, and takes that page's name.
-pub(crate) const SHELL_CATEGORY: (L, &str) = if UPSTREAM_DESKTOP { (L::PanelBottom, "Dock ve kabuk") } else { (L::AppWindow, "Windows ile bütünleşme") };
+/// The "Dock and shell" category of Settings: with the Dock and the desktop away it holds one page, "Windows integration". That
+/// name is cut short in the list, so the list says "Windows" (the same word in every language) and the page keeps its own title.
+pub(crate) const SHELL_CATEGORY: (L, &str) = if UPSTREAM_DESKTOP { (L::PanelBottom, "Dock ve kabuk") } else { (L::AppWindow, "Windows") };
+
+/// What "How it runs" says while the switches make no mode: upstream's text sends people to its Dock page.
+pub(crate) fn custom_mode_text(upstream: &'static str) -> &'static str {
+    if UPSTREAM_DESKTOP {
+        return upstream;
+    }
+    crate::nx_i18n::tr(
+        "Tus interruptores (en las páginas Inicio y Windows) no coinciden con ninguno de estos modos. Al elegir un modo se configuran juntos.",
+        "Your switches (on the Startup and Windows pages) don't match one of these modes. Choosing a mode sets them together.",
+    )
+}
 
 /// Whether a Settings page is listed, found by the search and linked from other pages.
 pub(crate) fn page_shown(sub: Sub) -> bool {

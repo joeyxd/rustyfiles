@@ -132,6 +132,8 @@ pub(super) fn render(tier: Tier, dual_on: bool, preview_on: bool, p: Palette, cx
             };
             let label = (tier == Tier::Labels).then_some(toggle.label);
             button(toggle.id, toggle.icon, label.map_or(ICON_BUTTON, |_| label_width), label, tip, p)
+                .aria_label(toggle.label)
+                .aria_toggled(if toggle.on { Toggled::True } else { Toggled::False })
                 .when(toggle.on, |d| d.bg(p.selection))
                 .on_click(move |_, w, cx| (toggle.run)(w, cx))
                 .when(toggle.id == "nx-preview", |d| {
@@ -153,12 +155,14 @@ pub(super) fn render(tier: Tier, dual_on: bool, preview_on: bool, p: Palette, cx
     let features = tr("Funciones", "Features");
     let (features_width, label) = if tier == Tier::Icons { (ICON_BUTTON, None) } else { (FEATURES_LABEL_WIDTH, Some(features)) };
     group.child(button("nx-features", L::Sparkles, features_width, label, features.into(), p)
+        .aria_label(features)
         .on_click(move |ev, w, cx| features_menu(tier, toggles, menu_pos(ev.position().x), w, cx)))
 }
 
 fn button(id: &'static str, icon: L, width: f32, label: Option<&'static str>, tip: SharedString, p: Palette) -> Stateful<Div> {
     h_flex()
         .id(id)
+        .role(Role::Button)
         .w(px(width))
         .h(px(28.))
         .flex_shrink_0()

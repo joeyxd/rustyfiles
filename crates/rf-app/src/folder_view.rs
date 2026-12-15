@@ -1709,6 +1709,7 @@ pub struct FolderView {
     pub history: History,
     /// Set by the workspace while this view is one of two panes.
     pub(crate) dual: bool,
+    pub(crate) nx_second: bool, // nx: the pane on the right, which leaves Home's Quick setup to the left one.
     /// Set by the workspace while the two panes of this view's tab are compared (Shift+F2).
     pub(crate) compare: Option<compare::CompareLink>,
     /// Set by the workspace: this is the pane that owns the settings page's glass lens (the focused pane, when it shows Settings). The
@@ -2312,6 +2313,7 @@ impl FolderView {
         let mut this = Self {
             history: History::new(location),
             dual: false,
+            nx_second: false, // nx: set with `dual`.
             compare: None,
             lens_owner: false,
             library_save: None,
@@ -12359,7 +12361,7 @@ impl FolderView {
                     .gap_4()
                     .when(!self.picking, |d| d.children(crate::suggest::invitation(p, now_ms, cx)))
                     // what makes the most of rustyfiles, until closed (suggest.rs)
-                    .when(crate::suggest::quick_setup_shown(cx), |d| d.child(crate::suggest::quick_setup(p, avail, cx)).child(div().h_2()))
+                    .when(crate::suggest::quick_setup_shown(cx) && !(self.dual && self.nx_second), |d| /* nx: once per window */ d.child(crate::suggest::quick_setup(p, avail, cx)).child(div().h_2()))
                     .when(shown("quick"), |d| d.child(section(t!("Hızlı Erişim"))).child(pinned_grid).child(div().h_2()))
                     .children(drive_sections)
                     .when(has_devices, |d| d.child(div().h_2()).child(section(t!("Cihazlar"))).child(device_grid))
