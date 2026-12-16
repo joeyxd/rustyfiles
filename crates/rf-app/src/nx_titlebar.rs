@@ -124,7 +124,7 @@ pub(super) fn render(tier: Tier, dual_on: bool, preview_on: bool, p: Palette, cx
         group.children(toggles.into_iter().zip(LABEL_WIDTHS).map(|(toggle, label_width)| {
             let tip = match toggle.id {
                 "nx-git-column" => tr("Columna de estado Git (solo dentro de un repositorio)", "Git status column (only inside a repository)").into(),
-                "nx-age-colors" => tr("Antigüedad en colores (clic derecho: la fecha o el elemento entero)", "Age in colours (right click: the date or the whole item)").into(),
+                "nx-age-colors" => tr("Antigüedad en colores (clic derecho: la fecha, el elemento entero o una columna)", "Age in colours (right click: the date, the whole item or a column)").into(),
                 _ => match toggle.shortcut {
                     Some(shortcut) => format!("{} ({shortcut})", toggle.label).into(),
                     None => toggle.label.into(),
@@ -195,15 +195,16 @@ fn preview_menu(pos: Point<Pixels>, w: &mut Window, cx: &mut App) {
     fluent_menu::show_context(Menu { quick: Vec::new(), items }, pos, w, cx);
 }
 
-/// The two looks of age: our coloured dates and upstream's heatmap.
+/// The three looks of age: our coloured dates and upstream's heatmap in its two styles.
 fn age_menu(pos: Point<Pixels>, w: &mut Window, cx: &mut App) {
-    let s = cx.global::<Settings>();
-    let (dates, whole) = (crate::nx_age::colours_dates(s), s.heatmap);
+    use crate::nx_age::Look;
+    let now = crate::nx_age::look(cx.global::<Settings>());
     let items = [
-        (false, dates, tr("Colorear la fecha", "Colour the date"), L::CalendarClock),
-        (true, whole, tr("Colorear el elemento entero", "Tint the whole item"), L::Rows2),
-    ].into_iter().map(|(whole_item, on, label, icon)| {
-        Item::action(label, MenuIcon::Lucide(icon), move |_, cx| settings::update(cx, |s| crate::nx_age::choose(s, whole_item))).checked(on)
+        (Look::Dates, tr("Colorear la fecha", "Colour the date"), L::CalendarClock),
+        (Look::Whole, tr("Colorear el elemento entero", "Tint the whole item"), L::Rows2),
+        (Look::Badges, tr("Columna con la edad (Detalles)", "Age column (Details)"), L::Columns3),
+    ].into_iter().map(|(look, label, icon)| {
+        Item::action(label, MenuIcon::Lucide(icon), move |_, cx| settings::update(cx, |s| crate::nx_age::choose(s, look))).checked(now == Some(look))
     }).collect();
     fluent_menu::show_context(Menu { quick: Vec::new(), items }, pos, w, cx);
 }

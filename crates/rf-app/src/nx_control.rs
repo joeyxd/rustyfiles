@@ -101,7 +101,8 @@ fn test_copy_needs_pipe() -> bool {
 }
 
 pub(crate) fn start(cx: &mut App) {
-    if test_copy_needs_pipe() {
+    // (a one-shot window beside a copy that runs as administrator leaves the door to that copy)
+    if test_copy_needs_pipe() || crate::background::one_shot() {
         return;
     }
     let (tx, mut rx) = futures::channel::mpsc::unbounded::<(String, Instant, std::sync::mpsc::Sender<String>)>();

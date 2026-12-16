@@ -1,6 +1,6 @@
 use gpui_kit::Hsla;
 
-use crate::settings::Settings;
+use crate::settings::{HeatStyle, Settings};
 
 const HOUR: i64 = 60 * 60 * 1000;
 const DAY: i64 = 24 * HOUR;
@@ -21,18 +21,34 @@ pub fn color(step: u8, dark: bool) -> Hsla {
     Hsla { h: HUE[index] / 360., s: SATURATION[index], l: if dark { 0.66 } else { 0.38 }, a: 1. }
 }
 
-// Age has two looks and one switch. Ours colours the Modified date (`age_colors`); upstream's "Recent changes heatmap" (1.2) tints
-// the whole item, in every view (`heatmap`). Both at once would say the same thing twice on one row, so the heatmap wins while it
-// is on, wherever it was turned on (the Sort menu, Settings, our title bar).
+// Age has three looks and one switch. Ours colours the Modified date (`age_colors`); upstream's "Recent changes heatmap" (`heatmap`)
+// tints the whole item in every view, or shows a column of badges in Details (`heatmap_style`). Two at once would say the same thing
+// twice on one row, so the heatmap wins while it is on, wherever it was turned on (the Sort menu, Settings, our title bar).
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Look {
+    Dates,
+    Whole,
+    Badges,
+}
+
+/// The look that shows now.
+pub fn look(s: &Settings) -> Option<Look> {
+    match (s.heatmap, s.heatmap_style) {
+        (true, HeatStyle::Row) => Some(Look::Whole),
+        (true, HeatStyle::Column) => Some(Look::Badges),
+        (false, _) => s.age_colors.then_some(Look::Dates),
+    }
+}
 
 /// Whether the Modified dates are coloured.
 pub fn colours_dates(s: &Settings) -> bool {
-    s.age_colors && !s.heatmap
+    look(s) == Some(Look::Dates)
 }
 
-/// Whether age shows in either look: the title bar's control is lit.
+/// Whether age shows in any look: the title bar's control is lit.
 pub fn is_on(s: &Settings) -> bool {
-    s.age_colors || s.heatmap
+    look(s).is_some()
 }
 
 /// The title bar's control: off, or back on in the look that was on last.
@@ -42,21 +58,31 @@ pub fn toggle(s: &mut Settings) {
         s.age_colors = false;
         s.heatmap = false;
     } else {
-        choose(s, s.age_whole_item);
+        // (which of the heatmap's two styles it had stays in `heatmap_style`)
+        show(s, s.age_whole_item);
     }
 }
 
 /// Picks a look and turns it on.
-pub fn choose(s: &mut Settings, whole_item: bool) {
-    s.age_whole_item = whole_item;
-    s.heatmap = whole_item;
-    s.age_colors = !whole_item;
+pub fn choose(s: &mut Settings, look: Look) {
+    match look {
+        Look::Dates => {}
+        Look::Whole => s.heatmap_style = HeatStyle::Row,
+        Look::Badges => s.heatmap_style = HeatStyle::Column,
+    }
+    show(s, look != Look::Dates);
+}
+
+fn show(s: &mut Settings, heatmap: bool) {
+    s.age_whole_item = heatmap;
+    s.heatmap = heatmap;
+    s.age_colors = !heatmap;
 }
 
 #[cfg(test)]
 mod tests {
     // (named, not `super::*`: see nx_tabs)
-    use super::{DAY, HOUR, Settings, choose, color, colours_dates, is_on, step, toggle};
+    use super::{DAY, HOUR, HeatStyle, Look, Settings, choose, color, colours_dates, is_on, look, step, toggle};
 
     #[test]
     fn each_threshold_starts_the_next_step() {
@@ -100,13 +126,26 @@ mod tests {
     #[test]
     fn the_control_comes_back_in_the_look_it_had() {
         let mut s = Settings::default();
-        for whole_item in [true, false] {
-            choose(&mut s, whole_item);
-            assert_eq!((s.heatmap, s.age_colors), (whole_item, !whole_item));
+        for picked in [Look::Whole, Look::Dates, Look::Badges, Look::Dates, Look::Whole] {
+            choose(&mut s, picked);
+            assert_eq!(look(&s), Some(picked));
             toggle(&mut s);
             assert!(!is_on(&s));
             toggle(&mut s);
-            assert_eq!((s.heatmap, s.age_colors), (whole_item, !whole_item));
+            assert_eq!(look(&s), Some(picked));
         }
+    }
+
+    #[test]
+    fn settings_and_the_title_bar_agree_on_the_look() {
+        // the style picked in Settings > Appearance while the dates are coloured changes nothing until the heatmap is on
+        let mut s = Settings::default();
+        s.heatmap_style = HeatStyle::Column;
+        assert_eq!(look(&s), Some(Look::Dates));
+        s.heatmap = true;
+        assert_eq!(look(&s), Some(Look::Badges));
+        toggle(&mut s);
+        toggle(&mut s);
+        assert_eq!(look(&s), Some(Look::Badges), "and the title bar's switch brings that one back");
     }
 }
