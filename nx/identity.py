@@ -143,6 +143,7 @@ RULES = [
     code("dialog crate path and DLL file", "rustyfiles_dialog", "nitro_explorer_dialog", "8+"),
     text("build.rs: resource of the exe", "crates/rf-app/build.rs", '("rustyfiles.rc", "rustyfiles")', '("rustyfiles.rc", "nitro-explorer")', 1),
     text("build.rs: resource of directlook", "crates/rf-app/build.rs", '("directlook.rc", "directlook")', '("directlook.rc", "nitro-explorer-directlook")', 1),
+    text("build.rs: linker options of the exe", "crates/rf-app/build.rs", "rustc-link-arg-bin=rustyfiles=", "rustc-link-arg-bin=nitro-explorer=", 2),
     text("icon: file copied into the resource", "crates/rf-app/build.rs", 'dir.join("assets/rustyfiles.ico")', 'dir.join("../../nx/assets/icon.ico")', 1),
     text("icon: rebuild when it changes", "crates/rf-app/build.rs", "cargo:rerun-if-changed=assets/rustyfiles.ico", "cargo:rerun-if-changed=../../nx/assets/icon.ico", 1),
     text("rc: exe description", "crates/rf-app/rustyfiles.rc", 'VALUE "FileDescription", "rustyfiles"', 'VALUE "FileDescription", "Nitro Explorer"', 1),
