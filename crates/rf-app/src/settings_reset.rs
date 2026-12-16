@@ -52,6 +52,7 @@ const KEEP_ALWAYS: &[&str] = &[
     "seasonal_notice", "seasonal_strip_seen", "star_asked", "starts", "tip_answered_ms", 
     "tips_done", "tips_waiting", "whats_new_seen", 
     "seasonal_reset_done",
+    "nx_defaults", // nx: which Nitro defaults this file has had.
 ];
 
 /// Fields no reset touches: this machine's own history, the same ones an export leaves out
@@ -76,6 +77,7 @@ const ONLY_RESET_ALL: &[&str] = &[
     "dock_hide_places", "drive_place_icons", "drive_places", "explorer_sidebar_width", 
     "hd_pinned_top", "own_thumbnails", "restore_session", "sidebar_bin_in_list", 
     "accent_active_tab", "accent_address_bar", "accent_commandbar", "archive_choices", "details_name_only", "dialog_placement", "dock_backdrop_hide_maximized", "dock_bar_app_theme", "dock_hyperisland", "dock_hyperisland_lock_keys", "dock_icon_shadow", "dock_keep_thin_on_hover", "dock_middle_low", "dock_language_hint", "dock_left_centre", "dock_left_centre_space", "dock_reveal_delay", "dock_show_task_manager", "dock_start_app_overview", "dock_start_icon", "dock_tray_all_icons", "dock_volume_mixer", "dock_win_search", "dock_window_titles", "double_click_closes_tab", "folder_animations", "folder_size_on_hover", "heatmap_style", "hg_flat_maximized", "home_drives_list", "new_tabs_beside", "paste_image_format", "preview_autoplay_video", "preview_compare", "preview_narrow_mode", "quicklook_path", "shell_volume_keys", "sidebar_groups_on", "sidebar_recent", "snip_sound", "space_seer", "usb_stop_hotkey", "usb_stop_hotkey_keys", "vertical_tabs", "vertical_tabs_collapsed", "vertical_tabs_width",
+    "age_colors", "age_whole_item", // nx: age on the dates (nx_age).
 ];
 
 /// The fields drawn on a sub-page: resetting that page puts exactly these back to their defaults.
@@ -94,7 +96,7 @@ pub fn fields_on(sub: Sub) -> Vec<&'static str> {
 /// The fields a reset of `sub` puts back to their defaults in `settings`, leaving everything else as it is. `language` is kept
 /// even on the language page (the issue asks for it).
 pub fn reset_fields(settings: &mut Settings, sub: Sub) {
-    let defaults = Settings::default();
+    let defaults = defaults();
     for field in fields_on(sub) {
         if field != "language" {
             copy_field(settings, &defaults, field);
@@ -109,7 +111,7 @@ pub fn reset_fields(settings: &mut Settings, sub: Sub) {
 /// The reset-all (issue 2143): every field that belongs to a page, plus the few that belong to none, back to its default —
 /// except the language (kept, as the issue asks) and the [`KEEP_ALWAYS`] / [`KEEP_PRIVATE`] fields above.
 pub fn reset_all_fields(settings: &mut Settings) {
-    let mut target = Settings::default();
+    let mut target = defaults();
     target.language = settings.language;
     for field in KEEP_ALWAYS.iter().chain(KEEP_PRIVATE.iter()) {
         copy_field(&mut target, settings, field);
@@ -133,10 +135,23 @@ fn copy_field(to: &mut Settings, from: &Settings, field: &str) {
     }
 }
 
+/// nx: what a reset goes back to: Nitro's own defaults with upstream's Dock off, not plain RustyFiles. Not in a test build, as in
+/// `Settings::migrate`: upstream's tests compare with its own.
+fn defaults() -> Settings {
+    if cfg!(test) { Settings::default() } else { nitro_defaults() }
+}
+
+fn nitro_defaults() -> Settings {
+    let mut s = Settings::default();
+    crate::nx_defaults::apply(&mut s);
+    crate::nx_product::on_load(&mut s);
+    s
+}
+
 /// The fields of `settings` that a reset of `sub` would put back — shown in the confirmation, so the user sees what resets.
 /// (The language is not among them even on its own page: it stays.)
 pub fn changed_on(settings: &Settings, sub: Sub) -> Vec<&'static str> {
-    let defaults = Settings::default();
+    let defaults = defaults();
     let mine = toml::Table::try_from(settings.clone()).unwrap_or_default();
     let theirs = toml::Table::try_from(&defaults).unwrap_or_default();
     fields_on(sub)
@@ -147,7 +162,7 @@ pub fn changed_on(settings: &Settings, sub: Sub) -> Vec<&'static str> {
 
 /// The fields the reset-all would put back in `settings` (for the confirmation).
 pub fn changed_all(settings: &Settings) -> Vec<&'static str> {
-    let defaults = Settings::default();
+    let defaults = defaults();
     let mine = toml::Table::try_from(settings.clone()).unwrap_or_default();
     let theirs = toml::Table::try_from(&defaults).unwrap_or_default();
     let mut out: Vec<&'static str> = Vec::new();
@@ -171,6 +186,7 @@ pub fn changed_all(settings: &Settings) -> Vec<&'static str> {
 /// Kept by hand because a struct field that serialises to nothing at its default leaves no key in the default's table to
 /// discover it from; the test also holds it against the default's table, so a serde rename fails loudly instead of silently.
 const FIELD_NAMES: &[&str] = &[
+    "age_colors", "age_whole_item", "nx_defaults", // nx
 
     "theme", "language", "default_view", "default_row_size", "default_grid_size", "show_hidden", 
     "preview_open", "picker_preview_open", "picker_sidebar_rail", "picker_see_through", 
@@ -388,6 +404,15 @@ mod tests {
         assert_eq!(s.dock_weather_city, "Erzincan");
         let table = toml::Table::try_from(&s).unwrap();
         assert_eq!(table.get("delete_to_bin"), Some(&toml::Value::Boolean(true)), "a reset field goes back to its default in the file");
+    }
+
+    /// nx: a reset must not turn Nitro Explorer back into plain RustyFiles.
+    #[test]
+    fn a_reset_goes_back_to_nitros_defaults() {
+        let s = nitro_defaults();
+        assert!(s.sidebar_tree && s.columns.git && s.age_colors && s.preview_open, "his defaults of 7 Dec");
+        assert!(!s.dock_enabled, "upstream's Dock stays off beside Nitro's");
+        assert_eq!(s.nx_defaults, crate::nx_defaults::VERSION);
     }
 
     /// A page with no fields of its own (the tags page: the tags live in `tags.json`, not in Settings) resets nothing.
