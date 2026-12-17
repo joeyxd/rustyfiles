@@ -143,7 +143,7 @@ RULES = [
     code("dialog crate path and DLL file", "rustyfiles_dialog", "nitro_explorer_dialog", "8+"),
     text("build.rs: resource of the exe", "crates/rf-app/build.rs", '("rustyfiles.rc", "rustyfiles")', '("rustyfiles.rc", "nitro-explorer")', 1),
     text("build.rs: resource of directlook", "crates/rf-app/build.rs", '("directlook.rc", "directlook")', '("directlook.rc", "nitro-explorer-directlook")', 1),
-    text("build.rs: linker options of the exe", "crates/rf-app/build.rs", "rustc-link-arg-bin=rustyfiles=", "rustc-link-arg-bin=nitro-explorer=", 2),
+    text("build.rs: linker options of the exe", "crates/rf-app/build.rs", "rustc-link-arg-bin=rustyfiles=", "rustc-link-arg-bin=nitro-explorer=", 3),
     text("icon: file copied into the resource", "crates/rf-app/build.rs", 'dir.join("assets/rustyfiles.ico")', 'dir.join("../../nx/assets/icon.ico")', 1),
     text("icon: rebuild when it changes", "crates/rf-app/build.rs", "cargo:rerun-if-changed=assets/rustyfiles.ico", "cargo:rerun-if-changed=../../nx/assets/icon.ico", 1),
     text("rc: exe description", "crates/rf-app/rustyfiles.rc", 'VALUE "FileDescription", "rustyfiles"', 'VALUE "FileDescription", "Nitro Explorer"', 1),
@@ -189,6 +189,9 @@ RULES = [
     code("display: helper task description", "<Description>rustyfiles:", "<Description>Nitro Explorer:", 1),
     code("display: helper file description (en)", '"rustyfiles administrator helper"', '"Nitro Explorer administrator helper"', 2, globs="crates/rf-elevate/src/win.rs"),
     code("display: helper file description (tr)", '"rustyfiles yönetici yardımcısı"', '"Nitro Explorer yönetici yardımcısı"', 2, globs="crates/rf-elevate/src/win.rs"),
+    # (upstream c9b1d6f6: the helper's dialogs speak Russian on a Russian Windows; 3e65efcb: HyperSearch's badge has a tooltip)
+    code("display: helper file description (ru)", '"rustyfiles — помощник администратора"', '"Nitro Explorer — помощник администратора"', 2, globs="crates/rf-elevate/src/win.rs"),
+    code("display: HyperSearch badge tooltip", '"rustyfiles HyperSearch"', '"Nitro Explorer HyperSearch"', 1, globs="crates/rf-app/src/quick_search.rs"),
     code("display: converter's usage line", "usage: rustyfiles convert", "usage: nitro-explorer convert", 1),
     code("display: converter's workbook error", "not a workbook rustyfiles can read", "not a workbook Nitro Explorer can read", 1),
     code("display: PDF producer", "/Producer (rustyfiles) /Creator (rustyfiles)", "/Producer (Nitro Explorer) /Creator (Nitro Explorer)", 2),
@@ -200,21 +203,22 @@ RULES = [
     # both of its lines, it stays true and names the id our installed copy really has
     code("AppUserModelID", "velopack.rustyfiles", "velopack.nitro-explorer", 4),
     code("shell guard file name, any case", r"(?i)rustyfiles-shellguard\.exe", "nitro-explorer-shellguard.exe", "4+", regex=True),
-    code("git stash message", '"-m", "rustyfiles checkout"', '"-m", "nitro-explorer checkout"', 2),
+    code("git stash message", '"-m", "rustyfiles checkout"', '"-m", "nitro-explorer checkout"', 3),
     code("speed test env", "RF_BENCH_RUSTYFILES", "RF_BENCH_NITRO_EXPLORER", 2),
     code("GPUI action namespace", r"(?<=^    )rustyfiles(?=,\r?$)", "nitro_explorer", 1, globs="crates/rf-app/src/actions.rs", regex=True),
     code("GPUI action namespace (desktop)", "actions!(rustyfiles_desktop,", "actions!(nitro_explorer_desktop,", 1),
     code("action names and log targets", "rustyfiles::", "nitro_explorer::", "8+"),
     code("name with a dash", "rustyfiles-", "nitro-explorer-", "60+"),
     code("admin helper task name", '"rustyfiles helper ', '"nitro-explorer helper ', 2),
-    code("sign-in task name", "rustyfiles start (", "nitro-explorer start (", 2),
+    code("sign-in task name", "rustyfiles start (", "nitro-explorer start (", 3),
     code("window class (lower case)", 'w!("rustyfiles', 'w!("nitro-explorer', "10+"),
     code("window class (Pascal case)", 'w!("Rustyfiles', 'w!("NitroExplorer', "5+"),
     # (not in the command palette: its only such paths are a test's sample visits, searched for by typing "rusty")
     code("folder under a path", r"(?i)\\rustyfiles(?![\w.-])", r"\nitro-explorer", "10+", regex=True,
          exclude=GENERIC_EXCLUDE + ("crates/rf-app/src/command_palette.rs",)),
-    # a raw path that starts with the install folder: r"rustyfiles\current\rustyfiles.exe" (upstream 2fc82c26, lib.rs)
-    code("install folder at a raw path's start", r'(?<=r")rustyfiles(?=\\)', "nitro-explorer", 1, regex=True),
+    # a raw path that starts with the install folder: r"rustyfiles\current\rustyfiles.exe" (upstream 2fc82c26, lib.rs); since
+    # upstream cae4d269 also the Store launcher's (rf-launcher/src/open.rs: the same check and its own store folder)
+    code("install folder at a raw path's start", r'(?<=r")rustyfiles(?=\\)', "nitro-explorer", 3, regex=True),
     code("shortcut file", "rustyfiles.lnk", "nitro-explorer.lnk", "3+"),
     text("folder under a path (forward slashes)", "crates/rf-win/src/ownfolder.rs", "Local/rustyfiles/", "Local/nitro-explorer/", 1),
     code("log file", "rustyfiles.log", "nitro-explorer.log", 2),
