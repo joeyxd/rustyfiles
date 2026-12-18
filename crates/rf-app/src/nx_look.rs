@@ -185,6 +185,11 @@ pub(crate) fn tint() -> Option<u32> {
     map_tint(*CURRENT.read())
 }
 
+/// The Look's two tints, for the dialogs' lights (nx_dialog). None without a Look.
+pub(crate) fn tints() -> Option<(u32, u32)> {
+    CURRENT.read().map(|look| (look.tint, look.tint2))
+}
+
 pub(crate) fn glass_look(params: LookParams) -> LookParams {
     map_glass(params, *CURRENT.read())
 }

@@ -93,6 +93,7 @@ mod nx_age; // nx: Modified date colours.
 mod nx_product; // nx: what Nitro's own dock, Start and desktop stand in for.
 mod nx_defaults; // nx: one-time settings migration.
 mod nx_i18n; // nx: text for fork controls.
+mod nx_dialog; // nx: the dialogs' crystal and lights.
 mod layout_panel;
 mod git_ui;
 mod prompt;

@@ -112,6 +112,7 @@ pub struct DialogView {
     _glass_watch: Option<Task<()>>,
     surface: Popup,
     _sub: Option<Subscription>,
+    nx_born: std::time::Instant, // nx: when it opened, for its lights (nx_dialog).
 }
 
 /// A dialog laid out around a big symbol, as Windows' own "File In Use" is: the symbol on the left; on the right the title, the item
@@ -505,6 +506,7 @@ fn make_view(parts: Parts, owner: Option<AnyWindowHandle>, window: &mut Window, 
             _glass_watch: None,
             surface: Popup::Card,
             _sub: sub,
+            nx_born: std::time::Instant::now(), // nx: the lights start here.
         }
     })
 }
@@ -748,6 +750,7 @@ impl Render for DialogView {
                     .text_color(fg)
                     .when(b.kind == Kind::Normal && !keyed, |d| d.border_1().border_color(p.border))
                     .when(b.kind != Kind::Normal && !keyed, |d| d.border_2().border_color(transparent_black()))
+                    .when(b.kind == Kind::Danger, crate::nx_dialog::glow) // nx: the destructive button glows.
                     .when(b.kind == Kind::Normal, |d| d.hover(|s| s.bg(normal_hover)).active(|s| s.bg(normal_pressed)))
                     .when(b.kind != Kind::Normal, |d| d.hover(|s| {
                         if b.kind == Kind::Primary {
@@ -863,6 +866,7 @@ impl Render for DialogView {
                         };
                         d.child(canvas(fit, |_, _, _, _| {}).absolute().size_full())
                     })
+                    .children(crate::nx_look::wash().into_iter().flatten()) // nx: the Board's glass under the content.
                     .children(measure)
                     .overflow_hidden()
                     .text_color(p.text)
@@ -886,6 +890,7 @@ impl Render for DialogView {
                             .when(!self.checks.is_empty(), |d| d.child(self.check_list(&p, cx))),
                     ))
                     .child(div().flex_shrink_0().px_6().py_4().bg(p.hover).border_t_1().border_color(p.divider).child(self.button_row(buttons, &p, cx)))
+                    .children(crate::nx_dialog::lights(self.buttons.iter().any(|b| b.kind == Kind::Danger), self.nx_born)) // nx: the capsule's lights.
                     .with_animation("dialog-in", Animation::new(std::time::Duration::from_millis(160)).with_easing(ease_out_quint()), move |el, t| {
                         if windowed { el.opacity(t) } else { el.opacity(t).mt(px(10. * (1. - t))) }
                     }),
