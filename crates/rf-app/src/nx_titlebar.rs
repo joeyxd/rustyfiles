@@ -18,9 +18,17 @@ const FEATURES_LABEL_WIDTH: f32 = 98.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tier {
+    /// Only the Features button, as its icon: a window too narrow for the active tab beside the button's name (upstream's
+    /// minimum is 320 px, four windows side by side).
+    Menu,
     FeaturesOnly,
     Icons,
     Labels,
+}
+
+/// The toggles live in the Features menu, not in the bar.
+fn folded(tier: Tier) -> bool {
+    matches!(tier, Tier::Menu | Tier::FeaturesOnly)
 }
 
 pub fn tier(viewport_w: f32) -> Tier {
@@ -41,6 +49,7 @@ pub fn width(viewport_w: f32) -> f32 {
 pub fn width_of(tier: Tier) -> f32 {
     let count = LABEL_WIDTHS.len() as f32;
     match tier {
+        Tier::Menu => ICON_BUTTON + GAP,
         Tier::FeaturesOnly => FEATURES_LABEL_WIDTH + GAP,
         Tier::Icons => (count + 1.) * (ICON_BUTTON + GAP),
         Tier::Labels => LABEL_WIDTHS.iter().sum::<f32>() + FEATURES_LABEL_WIDTH + (count + 1.) * GAP,
@@ -51,13 +60,14 @@ fn smaller(tier: Tier) -> Option<Tier> {
     match tier {
         Tier::Labels => Some(Tier::Icons),
         Tier::Icons => Some(Tier::FeaturesOnly),
-        Tier::FeaturesOnly => None,
+        Tier::FeaturesOnly | Tier::Menu => None,
     }
 }
 
 /// The controls' tier and whether the tabs are icons, for `base` px of strip before the controls. Tabs give way first (they
 /// become icons at the tier the window's width picks); the controls give way only when even icon tabs would not fit, so the
-/// active tab, its name and its terminal button are never cut. As tabs open, both only ever get smaller.
+/// active tab, its name and its terminal button are never cut. As tabs open, both only ever get smaller. Last, when the
+/// active tab at its narrowest has no room beside the Features button's name, the button keeps only its icon.
 pub fn fit(viewport_w: f32, base: f32, tabs: usize) -> (Tier, bool) {
     let mut tier = tier(viewport_w);
     let strip = |tier| (base - width_of(tier)).max(120.);
@@ -67,6 +77,9 @@ pub fn fit(viewport_w: f32, base: f32, tabs: usize) -> (Tier, bool) {
             Some(next) => tier = next,
             None => break,
         }
+    }
+    if tier == Tier::FeaturesOnly && base - width_of(tier) < super::nx_tabs::ACTIVE_MIN_W + 2. * GAP {
+        tier = Tier::Menu;
     }
     (tier, icons)
 }
@@ -120,7 +133,7 @@ pub(super) fn render(tier: Tier, dual_on: bool, preview_on: bool, p: Palette, cx
     ];
 
     let group = h_flex().flex_shrink_0().mb(px(2.)).pl(px(GAP)).gap(px(GAP));
-    let group = group.when(tier != Tier::FeaturesOnly, |group| {
+    let group = group.when(!folded(tier), |group| {
         group.children(toggles.into_iter().zip(LABEL_WIDTHS).map(|(toggle, label_width)| {
             let tip = match toggle.id {
                 "nx-git-column" => tr("Columna de estado Git (solo dentro de un repositorio)", "Git status column (only inside a repository)").into(),
@@ -153,7 +166,7 @@ pub(super) fn render(tier: Tier, dual_on: bool, preview_on: bool, p: Palette, cx
         }))
     });
     let features = tr("Funciones", "Features");
-    let (features_width, label) = if tier == Tier::Icons { (ICON_BUTTON, None) } else { (FEATURES_LABEL_WIDTH, Some(features)) };
+    let (features_width, label) = if matches!(tier, Tier::Icons | Tier::Menu) { (ICON_BUTTON, None) } else { (FEATURES_LABEL_WIDTH, Some(features)) };
     group.child(button("nx-features", L::Sparkles, features_width, label, features.into(), p)
         .aria_label(features)
         .on_click(move |ev, w, cx| features_menu(tier, toggles, menu_pos(ev.position().x), w, cx)))
@@ -211,7 +224,7 @@ fn age_menu(pos: Point<Pixels>, w: &mut Window, cx: &mut App) {
 
 fn features_menu(tier: Tier, toggles: [Toggle; 5], pos: Point<Pixels>, w: &mut Window, cx: &mut App) {
     let mut items = Vec::new();
-    if tier == Tier::FeaturesOnly {
+    if folded(tier) {
         items.extend(toggles.into_iter().map(Toggle::menu_item));
     }
     let s = cx.global::<Settings>();
@@ -254,7 +267,7 @@ fn features_menu(tier: Tier, toggles: [Toggle; 5], pos: Point<Pixels>, w: &mut W
 
 #[cfg(test)]
 mod tests {
-    use super::{Tier, fit, tier, width};
+    use super::{Tier, fit, tier, width, width_of};
 
     #[test]
     fn tabs_become_icons_first_then_the_controls_fold() {
@@ -266,6 +279,20 @@ mod tests {
         assert_eq!(fit(1295., 1073., 40), (Tier::FeaturesOnly, true));
         // one tab never turns into an icon, and never folds the controls
         assert_eq!(fit(1295., 1073., 1), (Tier::Labels, false));
+    }
+
+    #[test]
+    fn a_narrow_window_keeps_its_active_tab() {
+        // measured 17 Dec: the strip before the controls is the window's width less ~230 px
+        // three windows side by side on his screen (568 px): the button keeps its name, two icons and the active tab fit
+        assert_eq!(fit(568., 338., 9), (Tier::FeaturesOnly, true));
+        // four side by side (426 px) and upstream's minimum (320 px): only the icon, so the active tab is not cut
+        assert_eq!(fit(426., 196., 9), (Tier::Menu, true));
+        assert_eq!(fit(426., 196., 1), (Tier::Menu, false));
+        assert_eq!(fit(334., 104., 2), (Tier::Menu, true));
+        assert!(width_of(Tier::Menu) < width_of(Tier::FeaturesOnly));
+        // a wide window with many tabs never drops the button's name
+        assert_eq!(fit(1295., 1073., 40).0, Tier::FeaturesOnly);
     }
 
     #[test]
