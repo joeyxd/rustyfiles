@@ -188,6 +188,7 @@ impl FolderView {
             fluent_menu::show_context(menu, window.mouse_position(), window, cx);
             return;
         }
+        let halo_start = crate::nx_halo::menu_start();
         if matches!(self.location(), rf_core::history::Location::Shell { .. }) {
             if shift_down() {
                 self.show_shell_folder_menu(background, cx);
@@ -213,6 +214,11 @@ impl FolderView {
         let items = if background { Vec::new() } else { self.selection_paths() };
         let Some(dir) = self.menu_dir(&items) else { return };
         let background = background || items.is_empty();
+        if !shift && crate::nx_halo::offer(self, &items, &dir, background, window, cx) { return; }
+        self.show_halo_menu(items, dir, background, None, halo_start, window, cx);
+    }
+
+    pub(crate) fn show_halo_menu(&mut self, items: Vec<PathBuf>, dir: PathBuf, background: bool, pos: Option<Point<Pixels>>, halo_start: Option<std::time::Instant>, window: &mut Window, cx: &mut Context<Self>) {
         let me = cx.entity().downgrade();
         let menu = if background { self.background_menu(&me, &dir, cx) } else { self.items_menu(&me, &dir, &items, cx) };
         // Shell items in the background: QueryContextMenu can take a second with slow extensions.
@@ -223,7 +229,7 @@ impl FolderView {
             Some(p) if !background && p.key == items && p.at.elapsed() < PREPARED_FOR => p.job,
             _ => start_menu_job(target, pkg_items, background),
         };
-        let pos = window.mouse_position();
+        let pos = pos.unwrap_or_else(|| window.mouse_position());
         // The menu opens once, with the shell's items in it, when they come within `SHELL_WAIT` (issues 4146, 4058: it opened at
         // once without them, "Show more options" showed for a moment and then went, or was replaced by the extensions' rows, and
         // the window changed its size right after it opened). A slow extension does not hold it longer: past the limit it opens
@@ -242,7 +248,10 @@ impl FolderView {
                         break;
                     }
                     let job = MenuJob { first, later, open_with };
-                    let _ = this.update_in(cx, |v, window, cx| v.open_context_menu(menu, pos, background, dir, items, job, window, cx));
+                    let _ = this.update_in(cx, |v, window, cx| {
+                        crate::nx_halo::menu_shown(halo_start, v, &items, background, cx);
+                        v.open_context_menu(menu, pos, background, dir, items, job, window, cx)
+                    });
                 })
                 .detach();
                 return;
@@ -250,6 +259,7 @@ impl FolderView {
             Ok(Some(v)) => first = ready_first(v),
             Err(_) => {}
         }
+        crate::nx_halo::menu_shown(halo_start, self, &items, background, cx);
         self.open_context_menu(menu, pos, background, dir, items, MenuJob { first, later, open_with }, window, cx);
     }
 
