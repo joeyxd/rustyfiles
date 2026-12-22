@@ -28,7 +28,8 @@ TRAILING_COMMENT = re.compile(rb"\s//")
 
 # What the generic rules leave alone: sample data of other crates, the translation tables and the i18n hook itself, and
 # dock/parts.rs, whose only such lines are tests of translated text (a test build keeps upstream's texts: i18n.rs nx_named).
-GENERIC_EXCLUDE = ("crates/rf-core/*", "crates/rf-mac/*", "crates/rf-app/src/i18n.rs", "crates/rf-app/src/i18n_en.rs",
+# (upstream 19697ff4 moved the lookup and its hook into a crate of their own, rf-i18n; the English table stays in rf-app)
+GENERIC_EXCLUDE = ("crates/rf-core/*", "crates/rf-mac/*", "crates/rf-i18n/src/lib.rs", "crates/rf-app/src/i18n_en.rs",
                    "crates/rf-app/src/dock/parts.rs",
                    # (Quick Jump, upstream 1.2: the name stands only in its tests' sample paths and in comments)
                    "crates/rf-app/src/quick_jump.rs")
@@ -133,25 +134,31 @@ def run(root, rules, check=False, out=sys.stdout):
 RS = "crates/*.rs"
 DLG = "crates/rf-dialog/Cargo.toml"
 APP_TOML = "crates/rf-app/Cargo.toml"
+LAUNCHER_TOML = "crates/rf-launcher/Cargo.toml"
+LAUNCHER_BUILD = "crates/rf-launcher/build.rs"
 RULES = [
     # --- program, companions, resources
     text("bin name: rf-app", APP_TOML, 'name = "rustyfiles"', 'name = "nitro-explorer"', 1),
-    text("bin name: directlook", APP_TOML, 'name = "directlook"', 'name = "nitro-explorer-directlook"', 1),
+    # (since upstream e72bac69's sync DirectLook runs inside the exe (`--directlook`); directlook.exe is rf-launcher's small stub)
+    text("bin name: directlook", LAUNCHER_TOML, 'name = "directlook"', 'name = "nitro-explorer-directlook"', 1),
+    # (rf-launcher's build.rs names its bins for their resources, and "name with a dash" renames them there: the bins follow)
+    text("bin name: launcher", LAUNCHER_TOML, 'name = "rustyfiles-launcher"', 'name = "nitro-explorer-launcher"', 1),
+    text("bin name: Store launcher", LAUNCHER_TOML, 'name = "rustyfiles-open"', 'name = "nitro-explorer-open"', 1),
     text("bin name: admin helper", "crates/rf-elevate/Cargo.toml", 'name = "rustyfiles-elevated"', 'name = "nitro-explorer-elevated"', 1),
     text("bin name: shellguard", "crates/rf-shellguard/Cargo.toml", 'name = "rustyfiles-shellguard"', 'name = "nitro-explorer-shellguard"', 1),
     text("lib name: dialog DLL", DLG, 'name = "rustyfiles_dialog"', 'name = "nitro_explorer_dialog"', 1),
     code("dialog crate path and DLL file", "rustyfiles_dialog", "nitro_explorer_dialog", "8+"),
     text("build.rs: resource of the exe", "crates/rf-app/build.rs", '("rustyfiles.rc", "rustyfiles")', '("rustyfiles.rc", "nitro-explorer")', 1),
-    text("build.rs: resource of directlook", "crates/rf-app/build.rs", '("directlook.rc", "directlook")', '("directlook.rc", "nitro-explorer-directlook")', 1),
+    text("build.rs: resource of directlook", LAUNCHER_BUILD, 'compile_for(&dl_path, ["directlook"]', 'compile_for(&dl_path, ["nitro-explorer-directlook"]', 1),
     text("build.rs: linker options of the exe", "crates/rf-app/build.rs", "rustc-link-arg-bin=rustyfiles=", "rustc-link-arg-bin=nitro-explorer=", 3),
     text("icon: file copied into the resource", "crates/rf-app/build.rs", 'dir.join("assets/rustyfiles.ico")', 'dir.join("../../nx/assets/icon.ico")', 1),
     text("icon: rebuild when it changes", "crates/rf-app/build.rs", "cargo:rerun-if-changed=assets/rustyfiles.ico", "cargo:rerun-if-changed=../../nx/assets/icon.ico", 1),
     text("rc: exe description", "crates/rf-app/rustyfiles.rc", 'VALUE "FileDescription", "rustyfiles"', 'VALUE "FileDescription", "Nitro Explorer"', 1),
-    text("rc: product name", "crates/rf-app/*.rc", 'VALUE "ProductName", "rustyfiles"', 'VALUE "ProductName", "Nitro Explorer"', 2),
+    text("rc: product name", "crates/rf-app/*.rc", 'VALUE "ProductName", "rustyfiles"', 'VALUE "ProductName", "Nitro Explorer"', 1),
     text("rc: exe file name", "crates/rf-app/rustyfiles.rc", 'VALUE "OriginalFilename", "rustyfiles.exe"', 'VALUE "OriginalFilename", "nitro-explorer.exe"', 1),
     text("rc: exe internal name", "crates/rf-app/rustyfiles.rc", 'VALUE "InternalName", "rustyfiles"', 'VALUE "InternalName", "nitro-explorer"', 1),
-    text("rc: directlook file name", "crates/rf-app/directlook.rc", 'VALUE "OriginalFilename", "directlook.exe"', 'VALUE "OriginalFilename", "nitro-explorer-directlook.exe"', 1),
-    text("rc: directlook internal name", "crates/rf-app/directlook.rc", 'VALUE "InternalName", "directlook"', 'VALUE "InternalName", "nitro-explorer-directlook"', 1),
+    # (the stub's resource is written by rf-launcher's build.rs and has no InternalName)
+    text("rc: directlook file name", LAUNCHER_BUILD, r'\"OriginalFilename\", \"directlook.exe\"', r'\"OriginalFilename\", \"nitro-explorer-directlook.exe\"', 1),
     code("directlook.exe file name", '"directlook.exe"', '"nitro-explorer-directlook.exe"', "2+"),
     # (since upstream 8709937d the name is put together with the platform's ending, for its Linux build)
     code("directlook file name without its ending", 'format!("directlook{}"', 'format!("nitro-explorer-directlook{}"', 1, globs="crates/rf-app/src/look/ipc.rs"),
@@ -183,14 +190,15 @@ RULES = [
     code("display: dialog DLL description", 'version_resource("rustyfiles Open and Save dialogs"', 'version_resource("Nitro Explorer Open and Save dialogs"', 1),
     code("display: shellguard description", 'version_resource("rustyfiles shell guard"', 'version_resource("Nitro Explorer shell guard"', 1),
     # (the launcher since upstream 49f2f907: rf-launcher, the release's root exe in place of Velopack's stub)
-    code("display: DLL, guard, helper and launcher product name", r'\"ProductName\", \"rustyfiles\"', r'\"ProductName\", \"Nitro Explorer\"', 4),
+    code("display: DLL, guard, helper, launcher and directlook stub product name", r'\"ProductName\", \"rustyfiles\"', r'\"ProductName\", \"Nitro Explorer\"', 5),
     code("display: launcher description", r'\"FileDescription\", \"rustyfiles launcher\"', r'\"FileDescription\", \"Nitro Explorer launcher\"', 1),
     code("display: helper description", 'version_resource("rustyfiles helper for', 'version_resource("Nitro Explorer helper for', 1),
     code("display: helper task description", "<Description>rustyfiles:", "<Description>Nitro Explorer:", 1),
-    code("display: helper file description (en)", '"rustyfiles administrator helper"', '"Nitro Explorer administrator helper"', 2, globs="crates/rf-elevate/src/win.rs"),
-    code("display: helper file description (tr)", '"rustyfiles yönetici yardımcısı"', '"Nitro Explorer yönetici yardımcısı"', 2, globs="crates/rf-elevate/src/win.rs"),
+    # (since upstream e72bac69's sync the helper's USB prompts carry the same titles: 4 each)
+    code("display: helper file description (en)", '"rustyfiles administrator helper"', '"Nitro Explorer administrator helper"', 4, globs="crates/rf-elevate/src/win.rs"),
+    code("display: helper file description (tr)", '"rustyfiles yönetici yardımcısı"', '"Nitro Explorer yönetici yardımcısı"', 4, globs="crates/rf-elevate/src/win.rs"),
     # (upstream c9b1d6f6: the helper's dialogs speak Russian on a Russian Windows; 3e65efcb: HyperSearch's badge has a tooltip)
-    code("display: helper file description (ru)", '"rustyfiles — помощник администратора"', '"Nitro Explorer — помощник администратора"', 2, globs="crates/rf-elevate/src/win.rs"),
+    code("display: helper file description (ru)", '"rustyfiles — помощник администратора"', '"Nitro Explorer — помощник администратора"', 4, globs="crates/rf-elevate/src/win.rs"),
     code("display: HyperSearch badge tooltip", '"rustyfiles HyperSearch"', '"Nitro Explorer HyperSearch"', 1, globs="crates/rf-app/src/quick_search.rs"),
     code("display: converter's usage line", "usage: rustyfiles convert", "usage: nitro-explorer convert", 1),
     code("display: converter's workbook error", "not a workbook rustyfiles can read", "not a workbook Nitro Explorer can read", 1),
@@ -227,6 +235,12 @@ RULES = [
     code("pairing: key label", 'b"rustyfiles nearby pairing"', 'b"nitro-explorer nearby pairing"', 1),
     code("internal location tags", r'"rustyfiles:downloads"', '"nitro-explorer:downloads"', 1, globs="crates/rf-app/src/workspace.rs"),
     code("internal location tags (core)", r'"rustyfiles:downloads"', '"nitro-explorer:downloads"', 1, globs="crates/rf-core/src/history.rs", exclude=()),
+    # (upstream e72bac69's sync: Settings is a place of its own, with the same pair of lines as Downloads)
+    code("internal location tags: settings", r'"rustyfiles:settings"', '"nitro-explorer:settings"', 1, globs="crates/rf-app/src/workspace.rs"),
+    code("internal location tags: settings (core)", r'"rustyfiles:settings"', '"nitro-explorer:settings"', 1, globs="crates/rf-core/src/history.rs", exclude=()),
+    # (DirectLook runs inside the exe since upstream e72bac69's sync: the program it starts is ours)
+    code("directlook's program", 'format!("rustyfiles{}", std::env::consts::EXE_SUFFIX)', 'format!("nitro-explorer{}", std::env::consts::EXE_SUFFIX)', 1, globs="crates/rf-app/src/look/ipc.rs"),
+    code("display: What's new card version", 'format!("rustyfiles {}", release.version)', 'format!("Nitro Explorer {}", release.version)', 1, globs="crates/rf-app/src/whats_new.rs"),
     code("exact name (folders, keys, groups)", '"rustyfiles"', '"nitro-explorer"', "20+", exclude=GENERIC_EXCLUDE + ("crates/rf-app/src/hyperdownload.rs",
          # (who made an add-on is data from addons.json, and its badge is upstream's credit: both stay theirs)
          "crates/rf-app/src/addons.rs", "crates/rf-app/src/addons_page.rs")),
