@@ -649,6 +649,7 @@ pub(crate) fn open_addons(window: &mut Window, cx: &mut App) {
 
 /// Opens a place of Settings. A category with one sub-page opens that sub-page (it has no list of cards).
 pub fn open_place(place: Place, cx: &mut App) {
+    let place = crate::nx_product::listed_place(place); // nx: a link to the Dock's or the desktop's page opens its category
     let subs = nav::subs(place.cat);
     let place = match place.sub {
         // (a page this system leaves out, asked for by `--settings=dock` or a notice: its category instead)
@@ -1271,7 +1272,7 @@ pub(crate) fn section(p: &Palette, title: &str) -> AnyElement {
     typography::LABEL.apply(div()).pt_5().pb(space::XS).text_color(p.text).child(title.to_string()).into_any_element()
 }
 
-fn link_row(p: &Palette, id: &'static str, icon: L, title: &str, desc: Option<&str>, run: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
+pub(crate) fn link_row(p: &Palette, id: &'static str, icon: L, title: &str, desc: Option<&str>, run: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
     shell(p)
         .id(id)
         .hover(|s| s.bg(p.pressed))
@@ -2699,7 +2700,9 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("Tab ve Shift+Tab sırayla sekme çubuğuna (Sol/Sağ sekme seçer, Enter getirir), kenar çubuğuna (klasör ağacı ya da yerler; oklar gezinir, Enter açar), sol ve sağ panele geçer. Odaklanan yer bir çerçeveyle gösterilir.")),
         sw("tab-focus-cycle", p, s.tab_focus_cycle, |s, v| s.tab_focus_cycle = v),
     ));
+    if crate::nx_product::UPSTREAM_DESKTOP { // nx: only its Dock and its shell start this snip
     v.extend(crate::snip::settings_cards(p, s));
+    } // nx
     // the season's decorations (seasonal.rs): the switch is always here; what it says follows the season an update turned on
     part_at(v.len(), Sub::GeneralSeasonal);
     v.push(card(
@@ -2707,12 +2710,15 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         L::Snowflake,
         t!("Yılbaşı süsleri"),
         Some(if crate::seasonal::season_now().is_some() {
+            crate::nx_product::seasonal_text( // nx: no Dock here
             t!("10 Aralık ile 7 Ocak arasında Dock'un adalarının üstünde kar, arama kutularında buz olur. Hareket etmez, ek bir yük getirmez.")
+            ) // nx
         } else {
             t!("Şu an süslerin dönemi değil; bir sonraki dönem bir güncellemeyle gelir.")
         }),
         sw("seasonal-decor", p, s.seasonal_decor, |s, v| s.seasonal_decor = v),
     ));
+    if crate::nx_product::UPSTREAM_DESKTOP { // nx: its Dock and its desktop are not here to be decorated
     // the Dock on its own (issues 2525, 2667): the snow on the taskbar can go while the windows keep their frost
     v.push(card(
         p,
@@ -2723,6 +2729,7 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     ));
     // snow falling over the desktop (seasonal.rs): its own switch, off by default, because it moves and asks for frames
     v.push(seasonal_snow_card(p, s, cx));
+    } // nx
     v
 }
 
@@ -7404,7 +7411,7 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
     let pp = *p;
     let s = cx.global::<Settings>().clone();
     // the Store edition is updated by the Store: the switches for our own updates have nothing to switch there
-    let own_updates: Vec<AnyElement> = if rf_win::package::is_packaged() {
+    let own_updates: Vec<AnyElement> = if rf_win::package::is_packaged() || !crate::nx_product::UPSTREAM_PROJECT { // nx: Nitro updates it
         Vec::new()
     } else {
         vec![
@@ -7447,6 +7454,8 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
             Some(&version),
             button("copy-ver", p, t!("Kopyala"), move |_, cx| cx.write_to_clipboard(ClipboardItem::new_string(format!("Nitro Explorer {ver}")))),
         ),
+        ]; // nx: upstream's updates, strips and community are upstream's; ours are nx_product::about_rows
+        if !crate::nx_product::UPSTREAM_PROJECT { v.extend(crate::nx_product::about_rows(p)); } else { v.extend([ // nx
         update_card(p, &s),
         section(p, "GitHub"),
         link_row(p, "gh-star", L::Star, t!("GitHub'da yıldız ver"), Some(t!("rustyfiles işinize yarıyorsa başkalarının da bulmasına yardım eder.")), |_, _| open_url(REPO_URL)),
@@ -7463,6 +7472,7 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
         link_row(p, "site", L::Globe, t!("Web sitesi"), Some("rustyfiles.com"), |_, _| open_url(SITE_URL)),
         link_row(p, "discord", L::Users, t!("Discord sunucusu"), Some(t!("Soru sor, fikir paylaş, yeni sürümlerden haberdar ol.")), |_, _| open_url(DISCORD_URL)),
         link_row(p, "reddit", L::MessageCircle, "Reddit", Some("r/rustyfilesapp"), |_, _| open_url(REDDIT_URL)),
+        ]); } v.extend([ // nx
         div()
             .px_1()
             .text_xs()
@@ -7525,9 +7535,10 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
             },
             cx,
         ),
-    ];
+    ]); // nx
     // The "What's new" tab after an update: its switch (on by default), and a row that opens the page of this version again when it has one
     let mut own_updates = own_updates;
+    if crate::nx_product::UPSTREAM_PROJECT { // nx: that tab tells upstream's news
     own_updates.push(card(
         p,
         L::Sparkles,
@@ -7543,6 +7554,7 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
             });
         }));
     }
+    } // nx
     // (after the update card: the wordmark, the version, the update card)
     v.splice(3..3, own_updates);
     v

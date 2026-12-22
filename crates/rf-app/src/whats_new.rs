@@ -195,6 +195,7 @@ static SINCE: Mutex<Option<Core>> = Mutex::new(None);
 /// The first main window of a process is up: decide, record, and open the page after the window has settled. Called once per process;
 /// a later window never offers it.
 pub fn offer(cx: &mut App) {
+    if !crate::nx_product::UPSTREAM_PROJECT { return; } // nx: upstream's news, of its Dock and its channels
     static OFFERED: AtomicBool = AtomicBool::new(false);
     if OFFERED.swap(true, Ordering::Relaxed) {
         return;

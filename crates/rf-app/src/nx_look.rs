@@ -109,6 +109,7 @@ fn map_palette(palette: &mut Palette, look: Look) {
     palette.text_tertiary = hexa(mix(ink, 0x314a6e, 0.45), 1.0);
     palette.window_bg = hexa(0x05080f, opacity);
     palette.content_bg = hexa(0x0a101b, opacity * 0.35);
+    palette.address_bar_bg = None; // a theme's own address bar colour would stand as a solid block on the glass
     palette.titlebar_bg = hexa(0x05080f, 0.0);
     palette.sidebar_bg = hexa(0x000000, 0.0);
     palette.card_bg = hexa(0x080c14, 0.96);
@@ -362,9 +363,10 @@ mod tests {
 
     #[test]
     fn maps_the_boards_colours() {
-        let mut palette = Palette::light();
+        let mut palette = Palette { address_bar_bg: Some(hexa(0x0c0910, 1.0)), ..Palette::light() };
         let look = parse(VALID.as_bytes()).unwrap();
         map_palette(&mut palette, look);
+        assert_eq!(palette.address_bar_fill(), palette.content_bg, "the address bar is glass too, whatever a theme says");
         assert!(palette.dark, "the Board's glass is dark whatever Windows' theme");
         // neon 48: the ink lifted 26.4 % towards white
         assert_eq!(palette.text, hexa(mix(0xeef2f8, 0xffffff, 1.0 - 0.48 * 0.55), 1.0));

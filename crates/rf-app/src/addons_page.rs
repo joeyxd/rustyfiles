@@ -454,7 +454,7 @@ fn usage(info: &AddonInfo) -> Option<String> {
     let own = match info.id.as_str() {
         "hyperdrive" => Some(t!("Kurulumdan sonra aşağıdaki “hyperdrive hesaplarını göster” seçeneğini açın. Bir hesap ekleyip kenar çubuğundan seçin.")),
         "hyperdownload" => Some(t!("Kurulunca kenar çubuğuna hyperdownload satırı gelir; indirmeler orada görünür. Tarayıcıdan indirme alması için aşağıdaki tarayıcı uzantısını tarayıcınıza yükleyin. İndirme klasörünü ve sayfanın sekmede mi ayrı pencerede mi açılacağını aşağıdaki ayarlardan seçersiniz.")),
-        "hypertask" => Some(t!("Aç düğmesiyle ya da Başlat menüsünden başlatılır; isterseniz masaüstüne kısayolu konur. Aşağıdaki ayar açıkken Dock'un sağ tık menüsündeki ve Başlat'taki Görev Yöneticisi de HyperTask'ı açar.")),
+        "hypertask" => Some(crate::nx_product::hypertask_usage(t!("Aç düğmesiyle ya da Başlat menüsünden başlatılır; isterseniz masaüstüne kısayolu konur. Aşağıdaki ayar açıkken Dock'un sağ tık menüsündeki ve Başlat'taki Görev Yöneticisi de HyperTask'ı açar."))), // nx: no Dock here
         "inalterm" => Some(t!("Aç düğmesiyle ya da Başlat menüsünden başlatılır. Kuruluyken rustyfiles'ın terminal seçiminde de yer alır: \"Terminalde aç\" komutu klasörü inalterm'de açabilir.")),
         _ => None,
     };
@@ -1237,6 +1237,7 @@ fn addon_settings(id: &str, info: Option<&AddonInfo>, p: &Palette, cx: &mut App)
         }
         "hypersnip" => {
             out.push(heading(p, t!("hypersnip ayarları"), None));
+            if crate::nx_product::UPSTREAM_DESKTOP { // nx: only its Dock and its shell start that snip
             let snip = cx.global::<crate::settings::Settings>().hypersnip_snip;
             out.push(card(
                 p,
@@ -1245,6 +1246,7 @@ fn addon_settings(id: &str, info: Option<&AddonInfo>, p: &Palette, cx: &mut App)
                 Some(t!("Win+Shift+S, kontrol merkezindeki Ekran alıntısı düğmesi ve rustyfiles --snip, rustyfiles'ın kendi alıntısı yerine hypersnip'i açar. hypersnip açılamazsa rustyfiles'ın kendi alıntısı çalışır.")),
                 crate::settings_view::switch("addon-hypersnip-snip", p, snip, move |_, cx| crate::settings::update(cx, |s| s.hypersnip_snip = !snip)),
             ));
+            } // nx
             // (the same switch as the pen button on hypersnip's toolbar: its setting "Copy as soon as a region is drawn", turned around)
             let on = hypersnip_tools(cx);
             out.push(card(
@@ -1257,6 +1259,7 @@ fn addon_settings(id: &str, info: Option<&AddonInfo>, p: &Palette, cx: &mut App)
         }
         "hypertask" => {
             out.push(heading(p, t!("HyperTask ayarları"), None));
+            if crate::nx_product::UPSTREAM_DESKTOP { // nx: its Dock's and its Start's Task Manager
             let on = cx.global::<crate::settings::Settings>().dock_hypertask;
             out.push(card(
                 p,
@@ -1265,6 +1268,7 @@ fn addon_settings(id: &str, info: Option<&AddonInfo>, p: &Palette, cx: &mut App)
                 Some(t!("Dock'un sağ tık menüsündeki ve Başlat'taki Görev Yöneticisi, HyperTask kuruluysa onu açar (Ayarlar › Eklentiler). Kurulu değilse Windows'un Görev Yöneticisi eskisi gibi açılır.")),
                 crate::settings_view::switch("addon-hypertask-dock", p, on, move |_, cx| crate::settings::update(cx, |s| s.dock_hypertask = !on)),
             ));
+            } // nx
             // (no administrator right and no registry change: rustyfiles' own keyboard layer catches the keys, so it works while rustyfiles runs)
             let key_on = cx.global::<crate::settings::Settings>().hypertask_key;
             out.push(card(
@@ -2100,7 +2104,7 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
             ));
             return out;
         }
-        Some(Ok(m)) => m.clone(),
+        Some(Ok(m)) => crate::nx_product::addons_shown(m.clone()), // nx: not the one that stands in for Nitro's own bar
     };
     let auto = cx.global::<crate::settings::Settings>().addons_auto_update;
     out.push(card(

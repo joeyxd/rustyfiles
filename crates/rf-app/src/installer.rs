@@ -697,6 +697,7 @@ pub fn restart_to_update() {
 
 /// The one-time "star it on GitHub" strip: after a week and 30 starts, until answered.
 pub fn star_due(s: &crate::settings::Settings) -> bool {
+    if !crate::nx_product::UPSTREAM_PROJECT { return false; } // nx: not asked in Nitro's name (About links to the author)
     let now = chrono::Utc::now().timestamp_millis();
     !s.star_asked && s.first_start_ms > 0 && s.starts >= 30 && now - s.first_start_ms >= 7 * 24 * 3600 * 1000
 }
@@ -713,6 +714,7 @@ pub fn donate_due(s: &crate::settings::Settings) -> bool {
 }
 
 fn donate_due_at(s: &crate::settings::Settings, now: i64) -> bool {
+    if !crate::nx_product::UPSTREAM_PROJECT { return false; } // nx: as the star strip
     if s.donate_never || star_due(s) || s.first_start_ms == 0 {
         return false;
     }

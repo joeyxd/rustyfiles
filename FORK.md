@@ -63,9 +63,13 @@ All new functionality follows these principles:
 - Names change only through `nx/identity.py`, never by hand, so a renamed line is never a conflict.
 - What Nitro already has in another place (the dock, Start, the desktop, the Windows shell) is switched off and hidden in one
   file, `nx_product.rs`. After a sync, look for a new page, mode or switch of upstream's that brings one of them back.
+- What speaks as upstream's project (its updates and channels, its What's new tab, its star and coffee strips, its community links)
+  is off in the same file; the author's credit and his link stay on the About page. What each sync brought and what was done with it
+  is in `nx/UPSTREAM-<date>.md`.
 - When upstream builds something we already had, the two become one control with one state (as `nx_age.rs` does with
   upstream's heatmap), never two switches for the same thing.
-- Our texts go through `nx_i18n::tr`, never into upstream's locale files. Our defaults go into `nx_defaults`.
+- Our texts go through `nx_i18n::tr`, never into upstream's locale files. A text of upstream's with no Spanish yet gets it in rf-i18n's
+  `nx_es.rs`. Our defaults go into `nx_defaults`.
 
 ## Upstream files we touch
 
@@ -77,13 +81,15 @@ All new functionality follows these principles:
 | `crates/rf-app/src/workspace.rs` | Icon tabs, the switches in the title bar, the Look's wash behind the window |
 | `crates/rf-app/src/settings.rs` | The glass values from the Look |
 | `crates/rf-settings/src/lib.rs` | Our settings fields, the hook that applies our defaults and keeps upstream's Dock off at every load (`NX_MIGRATE`), the Look's material (`NX_BACKDROP`): since 21 Dec upstream keeps the settings in this crate, which cannot reach rf-app |
-| `crates/rf-app/src/settings_view.rs` | The switch for age colours beside upstream's heatmap; no page, mode or link of upstream's desktop parts |
+| `crates/rf-app/src/settings_view.rs` | The switch for age colours beside upstream's heatmap; no page, mode, card or link of upstream's desktop parts; Nitro's rows on the About page |
 | `crates/rf-app/src/settings_reset.rs` | A reset goes back to Nitro's defaults; our fields in its lists |
 | `crates/rf-app/src/settings_nav.rs` | The Dock's and the desktop's pages are not listed |
 | `crates/rf-app/src/dock/control.rs` | Upstream's Dock never starts beside Nitro's |
 | `crates/rf-app/src/folder_view.rs` | Age colours on the Modified column; Home's Quick setup only in the left pane |
 | `crates/rf-app/src/theme.rs` | The Look's ink and opacity on the palette |
-| `crates/rf-i18n/src/lib.rs` | The product's name in translated texts (the hook moved here with upstream's lookup on 21 Dec; off in rf-app's tests through the `test-threads` feature) |
-| `crates/rf-app/src/installer.rs` | The first start never replaces Windows Explorer, nor asks to |
+| `crates/rf-i18n/src/lib.rs` | The product's name in translated texts (the hook moved here with upstream's lookup on 21 Dec; off in rf-app's tests through the `test-threads` feature); our Spanish for texts upstream's lacks (`nx_es.rs`) |
+| `crates/rf-app/src/installer.rs` | The first start never replaces Windows Explorer, nor asks to; no star or coffee strip |
+| `crates/rf-app/src/whats_new.rs` | Upstream's What's new tab never opens by itself |
+| `crates/rf-app/src/addons_page.rs` | No add-on that stands in for Nitro's own bar; no switch that only its Dock reads |
 | `crates/rf-app/src/suggest.rs` | Quick setup does not offer upstream's Dock and HyperGlass |
 | `crates/rf-win/src/lib.rs` | The module of our private pipe |

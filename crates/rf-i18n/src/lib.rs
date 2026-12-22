@@ -21,6 +21,7 @@ include!(concat!(env!("OUT_DIR"), "/locales.rs"));
 /// The English table. The file stays in rf-app's source folder, where contributors add a pair next to each new text (AGENTS.md).
 #[path = "../../rf-app/src/i18n_en.rs"]
 pub mod i18n_en;
+mod nx_es; // nx: Spanish for upstream's texts that its own Spanish does not have yet.
 
 /// The language setting. `Other(i)` is `LOCALES[i]`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -344,9 +345,10 @@ fn table(i: u16) -> Option<&'static HashMap<u32, &'static str>> {
             log::warn!("i18n: {} unreadable: {e}", LOCALES[i as usize].0);
             HashMap::new()
         });
+        nx_es::texts(LOCALES[i as usize].0).chain( // nx: ours first, so upstream's own text wins once it has one
         raw.into_iter()
             .filter_map(|(k, v)| Some((u32::from_str_radix(&k, 16).ok()?, &*Box::leak(v.into_boxed_str()))))
-            .collect()
+        ).collect() // nx
     }))
 }
 
