@@ -73,15 +73,17 @@ All new functionality follows these principles:
 
 | File | Why |
 |---|---|
-| `crates/rf-app/src/lib.rs` | Our modules, the smaller minimum window, `--control`, the start of the Look and the control door |
+| `crates/rf-app/src/lib.rs` | Our modules, the smaller minimum window, `--control`, the start of the Look and the control door; `main` hands rf-settings our step of the settings load (`NX_MIGRATE`) |
 | `crates/rf-app/src/workspace.rs` | Icon tabs, the switches in the title bar, the Look's wash behind the window |
-| `crates/rf-app/src/settings.rs` | Two settings of ours, our defaults once per config, the glass values from the Look |
+| `crates/rf-app/src/settings.rs` | The glass values from the Look |
+| `crates/rf-settings/src/lib.rs` | Our settings fields, the hook that applies our defaults and keeps upstream's Dock off at every load (`NX_MIGRATE`), the Look's material (`NX_BACKDROP`): since 21 Dec upstream keeps the settings in this crate, which cannot reach rf-app |
 | `crates/rf-app/src/settings_view.rs` | The switch for age colours beside upstream's heatmap; no page, mode or link of upstream's desktop parts |
+| `crates/rf-app/src/settings_reset.rs` | A reset goes back to Nitro's defaults; our fields in its lists |
 | `crates/rf-app/src/settings_nav.rs` | The Dock's and the desktop's pages are not listed |
 | `crates/rf-app/src/dock/control.rs` | Upstream's Dock never starts beside Nitro's |
 | `crates/rf-app/src/folder_view.rs` | Age colours on the Modified column; Home's Quick setup only in the left pane |
 | `crates/rf-app/src/theme.rs` | The Look's ink and opacity on the palette |
-| `crates/rf-app/src/i18n.rs` | The product's name in translated texts |
-| `crates/rf-app/src/installer.rs` | The first start never replaces Windows Explorer |
+| `crates/rf-i18n/src/lib.rs` | The product's name in translated texts (the hook moved here with upstream's lookup on 21 Dec; off in rf-app's tests through the `test-threads` feature) |
+| `crates/rf-app/src/installer.rs` | The first start never replaces Windows Explorer, nor asks to |
 | `crates/rf-app/src/suggest.rs` | Quick setup does not offer upstream's Dock and HyperGlass |
 | `crates/rf-win/src/lib.rs` | The module of our private pipe |
