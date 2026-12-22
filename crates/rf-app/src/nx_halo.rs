@@ -19,6 +19,8 @@ use crate::folder_view::FolderView;
 
 const MAGIC: usize = 0x4E48414C;
 const LIMIT: usize = 4096;
+/// The class of the hidden window that takes the right click in Nitro's app: Halo's own door, apart from Orbit.
+const DOOR: windows::core::PCWSTR = w!("NitroHaloDoor");
 
 fn kind(background: bool, count: usize, single_dir: bool) -> &'static str {
     match (background, count, single_dir) {
@@ -220,7 +222,7 @@ fn run(act: &Act, cx: &mut App) {
 }
 
 pub(crate) fn offer(view: &FolderView, items: &[PathBuf], dir: &Path, background: bool, window: &mut Window, cx: &mut Context<FolderView>) -> bool {
-    let Ok(desktop) = (unsafe { FindWindowW(w!("NitroOrbitDesktop"), None) }) else { return false };
+    let Ok(desktop) = (unsafe { FindWindowW(DOOR, None) }) else { return false };
     if desktop.is_invalid() { return false; }
     let ask = menu_start();
     let mut t0 = 0;
@@ -252,11 +254,13 @@ pub(crate) fn offer(view: &FolderView, items: &[PathBuf], dir: &Path, background
 
 #[cfg(test)]
 mod tests {
-    use super::{answer, kind, open_json, parse_act, same_selection};
+    use super::{DOOR, answer, kind, open_json, parse_act, same_selection};
     use std::path::PathBuf;
     use std::collections::HashSet;
     use serde_json::Value;
 
+    #[test]
+    fn halo_has_its_own_door() { assert_eq!(unsafe { DOOR.to_string() }.unwrap(), "NitroHaloDoor"); }
     #[test]
     fn background() { assert_eq!(kind(true, 0, false), "folderBackground"); }
     #[test]
