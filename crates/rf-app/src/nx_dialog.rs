@@ -35,6 +35,17 @@ thread_local! {
     static PENDING: RefCell<HashSet<WindowId>> = RefCell::new(HashSet::new());
 }
 
+/// A dialog window under a Look draws no border of Windows' own: since 1.3.4 `theme::style_popup` gives every popup the system's
+/// line back on Windows 11, and it would run over the crystal's lit edge and its lights. Without a Look upstream's line stays.
+pub(crate) fn own_edge(hwnd: isize) {
+    #[cfg(windows)]
+    if hwnd != 0 && rf_win::osver::build() >= 22000 && crate::nx_look::tints().is_some() {
+        rf_win::window::set_border_color(hwnd, 0xFFFF_FFFE); // DWMWA_COLOR_NONE
+    }
+    #[cfg(not(windows))]
+    let _ = hwnd;
+}
+
 fn hexa(color: u32, alpha: f32) -> Hsla {
     Hsla { a: alpha, ..rgb(color).into() }
 }
@@ -210,6 +221,15 @@ mod tests {
         // half a lap round goes to the far side
         let (_, y) = edge_point(0.5, w, h, r);
         assert!((y - h).abs() < 0.01);
+    }
+
+    /// The last word on the border is ours: `own_edge` has to come after upstream's `style_popup` (a sync can move either line).
+    #[test]
+    fn the_crystal_edge_is_set_after_upstreams_popup_style() {
+        let prompt = include_str!("prompt.rs");
+        let style = prompt.find("theme::style_popup(w, cx, dark, false)").expect("upstream styles the dialog window");
+        let edge = prompt.find("nx_dialog::own_edge(hwnd)").expect("our edge is set");
+        assert!(edge > style && edge - style < 200, "right after upstream's style");
     }
 
     #[test]

@@ -355,6 +355,7 @@ fn show_windowed(parts: Parts, restore: Option<FocusHandle>, owner_hwnd: isize, 
     let got = made.clone();
     let opened = cx.open_window_sync(opts, move |w, cx| {
         let hwnd = crate::theme::style_popup(w, cx, dark, false);
+        crate::nx_dialog::own_edge(hwnd); // nx: under a Look the lit edge is the border, not Windows' own line.
         rf_win::window::set_owner(hwnd, owner_hwnd);
         crate::glass::keep_out_of_capture(hwnd);
         let view = make_view(parts, Some(owner), w, cx);
