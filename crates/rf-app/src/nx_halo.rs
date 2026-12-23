@@ -337,7 +337,8 @@ fn off(background: bool, dir: &Path) -> Vec<&'static str> {
 
 pub(crate) fn offer(view: &FolderView, items: &[PathBuf], dir: &Path, background: bool, window: &mut Window, cx: &mut Context<FolderView>) -> bool {
     let Ok(desktop) = (unsafe { FindWindowW(DOOR, None) }) else { return false };
-    if desktop.is_invalid() { return false; }
+    // (as administrator, Windows lets no pick of the app come back: the Explorer's own menu then)
+    if desktop.is_invalid() || rf_elevate::win::is_elevated() { return false; }
     let ask = menu_start();
     let mut t0 = 0;
     let mut mouse = POINT::default();

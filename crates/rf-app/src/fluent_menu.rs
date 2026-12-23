@@ -433,14 +433,14 @@ fn show_ex(
     window: &mut Window,
     cx: &mut App,
 ) -> Entity<MenuView> {
-    if host(cx).is_some() {
+    let hidden = crate::nx_halo_list::hidden(pos).is_some(); // nx: a menu for Halo's list gets no window
+    if !hidden && host(cx).is_some() { // nx: hidden
         close(window, cx);
     }
     let palette = Palette::for_window(window);
     let surface = theme::popup(cx, auto_liquid.unwrap_or(palette.liquid), explorer_context);
     let restore = window.focused(cx);
     let main = window.window_handle();
-    let hidden = crate::nx_halo_list::hidden(pos).is_some(); // nx: a menu for Halo's list gets no window
     let menu = if hidden || cx.global::<crate::settings::Settings>().menu.quick_as_rows { quick_into_rows(menu) } else { menu }; // nx: hidden
     let view = cx.new(|cx| MenuView {
         quick: menu.quick,
