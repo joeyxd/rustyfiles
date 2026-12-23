@@ -92,6 +92,7 @@ mod nx_control;
 mod nx_door_sources; // nx: what the door's looks ask of the running program.
 mod nx_jobs; // nx: the door's acts as operations of the Status Center.
 mod nx_halo;
+mod nx_halo_list;
 mod nx_age; // nx: Modified date colours.
 mod nx_product; // nx: what Nitro's own dock, Start and desktop stand in for.
 mod nx_defaults; // nx: one-time settings migration.
@@ -1939,6 +1940,7 @@ pub fn main() {
         if pick.is_none() && !quick_search {
             nx_look::start(cx);
             nx_control::start(cx);
+            nx_halo::start(cx);
         }
         // updates from GitHub Releases (installed copies only)
         installer::set_update_channel(cx.global::<settings::Settings>().beta_updates);

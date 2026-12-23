@@ -1,4 +1,5 @@
-//! The Halo proof uses a bounded COPYDATA offer and sends accepted picks through GPUI.
+//! nx: Halo, the right click of Nitro: the Explorer offers each right click to Nitro's app (a bounded COPYDATA message) and
+//! runs what the person picks there with its own commands. "Más" is nx_halo_list.rs. The wire: product/halo/CONTRACT.md.
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -7,7 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use futures::{StreamExt, channel::{mpsc as async_mpsc, oneshot}};
-use gpui_kit::{AnyWindowHandle, App, Context, Pixels, Point, WeakEntity, Window};
+use gpui_kit::{AnyWindowHandle, App, Context, Entity, Pixels, Point, WeakEntity, Window};
 use serde::Deserialize;
 use serde_json::json;
 use windows::core::w;
@@ -16,6 +17,8 @@ use windows::Win32::System::{DataExchange::COPYDATASTRUCT, LibraryLoader::GetMod
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::folder_view::FolderView;
+use crate::fluent_menu::MenuView;
+use crate::nx_halo_list::{self as list, Listed};
 
 const MAGIC: usize = 0x4E48414C;
 const LIMIT: usize = 4096;
@@ -31,9 +34,16 @@ fn kind(background: bool, count: usize, single_dir: bool) -> &'static str {
     }
 }
 
-fn open_json(id: &str, kind: &str, count: usize, mut label: &str, x: i32, y: i32, t0: i64) -> Vec<u8> {
+/// What this Explorer can do, told with each opening: 2 = it runs every place and hands its menu over as data.
+const HALF: u8 = 2;
+/// How long a pick waits for the Explorer's own thread to look at its target. Past it the answer is "gone" and nothing runs:
+/// the window has just been given the keyboard back and may be drawing, so it is not a short time.
+const LOOK: Duration = Duration::from_millis(500);
+
+#[allow(clippy::too_many_arguments)]
+fn open_json(id: &str, kind: &str, count: usize, mut label: &str, x: i32, y: i32, t0: i64, off: &[&str]) -> Vec<u8> {
     loop {
-        let bytes = serde_json::to_vec(&json!({"v":1,"type":"halo:open","context":id,"kind":kind,"count":count,"label":label,"x":x,"y":y,"t0":t0})).unwrap();
+        let bytes = serde_json::to_vec(&json!({"half":HALF,"off":off,"v":1,"type":"halo:open","context":id,"kind":kind,"count":count,"label":label,"x":x,"y":y,"t0":t0})).unwrap();
         if bytes.len() <= LIMIT || label.is_empty() { return bytes; }
         let mut end = label.len().saturating_sub(bytes.len() - LIMIT).max(label.len() / 2).min(LIMIT);
         while !label.is_char_boundary(end) { end -= 1; }
@@ -57,10 +67,51 @@ fn parse_act(bytes: &[u8]) -> Option<Act> {
     (act.v == 1 && act.message_type == "halo:act" && act.context.len() <= 64).then_some(act)
 }
 
-fn answer(act: &Act, id: &str, same_selection: bool, seen: &HashSet<u64>) -> (isize, bool) {
-    if !matches!(act.action.as_str(), "win.copy" | "ui.more") { return (0, false); }
-    if act.context != id || !same_selection { return (2, false); }
-    (1, !seen.contains(&act.request))
+/// What a pick runs. Each one is a command the Explorer's own menu has.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Pick { Open, Rename, Copy, Cut, Properties, Share, Paste, NewFolder, NewText, Terminal, Undo, OwnMenu, WindowsMenu, List, Row(u32) }
+
+fn pick(action: &str) -> Option<Pick> {
+    Some(match action {
+        "win.open" | "many.open" => Pick::Open,
+        "win.rename" | "many.rename" => Pick::Rename,
+        "win.copy" => Pick::Copy,
+        "win.cut" => Pick::Cut,
+        "win.properties" => Pick::Properties,
+        "share.windows" => Pick::Share,
+        "win.paste" => Pick::Paste,
+        "win.newFolder" => Pick::NewFolder,
+        "new.text" => Pick::NewText,
+        "win.terminal" => Pick::Terminal,
+        "win.undo" => Pick::Undo,
+        // (the first Nitro with Halo: "Más" was this menu, drawn by the Explorer)
+        "ui.more" => Pick::OwnMenu,
+        "ui.shellMenu" => Pick::WindowsMenu,
+        "ui.list" => Pick::List,
+        _ => Pick::Row(action.strip_prefix("row:")?.parse().ok()?),
+    })
+}
+
+impl Pick {
+    /// The commands of items never run on a folder's empty area, nor the other way round: what they would take is not
+    /// what was clicked.
+    fn fits(self, background: bool) -> bool {
+        match self {
+            Pick::Open | Pick::Rename | Pick::Copy | Pick::Cut | Pick::Properties | Pick::Share => !background,
+            Pick::Paste | Pick::NewFolder | Pick::NewText | Pick::Terminal | Pick::Undo => background,
+            Pick::OwnMenu | Pick::WindowsMenu | Pick::List | Pick::Row(_) => true,
+        }
+    }
+}
+
+/// The answer to a pick (1 it runs, 2 its target is gone, 0 not a command here) and whether this one runs it.
+/// `same`: the window, the folder and the items are the ones that were clicked. `has_row`: the list still holds a row.
+fn answer(act: &Act, id: &str, background: bool, same: bool, has_row: impl Fn(u32) -> bool, seen: &HashSet<u64>) -> (isize, bool) {
+    let Some(pick) = pick(&act.action).filter(|pick| pick.fits(background)) else { return (0, false) };
+    if act.context != id || !same { return (2, false); }
+    if seen.contains(&act.request) { return (1, false); }
+    if matches!(pick, Pick::Row(row) if !has_row(row)) { return (2, false); }
+    (1, true)
 }
 
 fn same_selection(before: &[PathBuf], after: &[PathBuf]) -> bool {
@@ -74,7 +125,11 @@ struct Opening {
     // Background clicks have no target items, but the view may still have a cursor item.
     selection: Vec<PathBuf>,
     dir: PathBuf,
+    location: rf_core::Location,
     background: bool,
+    /// Its number, for the menu built for its list.
+    number: u32,
+    list: Option<Listed>,
     anchor: Point<Pixels>,
     view: WeakEntity<FolderView>,
     window: AnyWindowHandle,
@@ -86,8 +141,10 @@ impl Opening {
         cx.windows().contains(&self.window) && self.view.upgrade().is_some_and(|view| {
             let view = view.read(cx);
             same_selection(&self.selection, &view.selection_paths()) && view.menu_dir(&self.items).as_ref() == Some(&self.dir)
+                && *view.location() == self.location
         })
     }
+    fn has_row(&self, row: u32) -> bool { self.list.as_ref().is_some_and(|list| list.run_of(row).is_some()) }
 }
 
 struct Incoming {
@@ -158,19 +215,22 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         } else { None }
     } else { None };
     let Some(act) = act else { log_act(None, 0); return LRESULT(0) };
-    if !matches!(act.action.as_str(), "win.copy" | "ui.more") { log_act(Some(&act), 0); return LRESULT(0); }
+    if pick(&act.action).is_none() { log_act(Some(&act), 0); return LRESULT(0); }
     let (tx, rx) = mpsc::channel();
     let (replied, gate) = oneshot::channel();
     let context = act.context.clone();
     let action = act.action.clone();
     let sent = REPLY.with_borrow(|sender| sender.as_ref().is_some_and(|s| s.unbounded_send(Incoming { act, answer: tx, replied: gate }).is_ok()));
-    let result = if sent { rx.recv_timeout(Duration::from_millis(20)).unwrap_or(2) } else { 2 };
+    let result = if sent { rx.recv_timeout(LOOK).unwrap_or(2) } else { 2 };
     // Release the synchronous sender before allowing the GPUI task to perform the pick.
     if unsafe { ReplyMessage(LRESULT(result)) }.as_bool() && result == 1 { let _ = replied.send(()); }
     log_line(|| format!("explorer act context={} action={} answer={result}",
         if context.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)) { &context } else { "-" }, action));
     LRESULT(result)
 }
+
+/// At the Explorer's start, so that the first right click does not wait for the reply thread.
+pub(crate) fn start(cx: &mut App) { start_reply(cx); }
 
 fn start_reply(cx: &mut App) -> Option<isize> {
     if let Some(hwnd) = REPLY_HWND.with_borrow(|h| *h) { return Some(hwnd); }
@@ -195,7 +255,7 @@ fn start_reply(cx: &mut App) -> Option<isize> {
     cx.spawn(async move |cx| {
         while let Some(Incoming { act, answer: tx, replied }) = receiver.next().await {
             let (result, fresh) = cx.update(|cx| OPENING.with_borrow(|opening| {
-                opening.as_ref().map_or((2, false), |o| answer(&act, &o.id, o.valid(cx), &o.seen))
+                opening.as_ref().map_or((2, false), |o| answer(&act, &o.id, o.background, o.valid(cx), |row| o.has_row(row), &o.seen))
             }));
             if tx.send(result).is_ok() && fresh && replied.await.is_ok() {
                 let _ = cx.update(|cx| run(&act, cx));
@@ -205,20 +265,74 @@ fn start_reply(cx: &mut App) -> Option<isize> {
     Some(hwnd)
 }
 
+/// Looks at the target once more and runs the pick in the same turn of the Explorer's thread: nothing can come between.
 fn run(act: &Act, cx: &mut App) {
     let opening = OPENING.with_borrow_mut(|opening| {
         let o = opening.as_mut()?;
-        if o.id != act.context || !o.valid(cx) || !o.seen.insert(act.request) { return None; }
-        Some((o.view.clone(), o.window, o.items.clone(), o.dir.clone(), o.background, o.anchor))
+        if !answer(act, &o.id, o.background, o.valid(cx), |row| o.has_row(row), &o.seen).1 { return None; }
+        o.seen.insert(act.request);
+        let pick = pick(&act.action)?;
+        let row = match pick { Pick::Row(row) => Some(o.list.as_ref()?.run_of(row)?), _ => None };
+        Some((pick, row, o.view.clone(), o.window, o.items.clone(), o.dir.clone(), o.background, o.anchor, o.number))
     });
-    let Some((view, window, items, dir, background, anchor)) = opening else { return };
-    let _ = window.update(cx, |_, window, cx| view.update(cx, |view, cx| {
-        match act.action.as_str() {
-            "win.copy" if !items.is_empty() => view.copy_to_clipboard(rf_win::fileops::Transfer::Copy, window, cx),
-            "ui.more" => view.show_halo_menu(items, dir, background, Some(anchor - window.bounds().origin), menu_start(), window, cx),
-            _ => {}
-        }
-    }));
+    let Some((pick, row, view, window, items, dir, background, anchor, number)) = opening else { return };
+    let _ = window.update(cx, |_, window, cx| {
+        // A row runs what the Explorer's own menu would, which takes the view itself.
+        if let Some(row) = row { return row(window, cx); }
+        let _ = view.update(cx, |view, cx| match pick {
+            Pick::Open => view.open_from_menu(cx),
+            Pick::Rename => view.rename_selection(window, cx),
+            Pick::Copy => view.copy_to_clipboard(rf_win::fileops::Transfer::Copy, window, cx),
+            Pick::Cut => view.copy_to_clipboard(rf_win::fileops::Transfer::Move, window, cx),
+            Pick::Properties => view.properties(cx),
+            Pick::Share => view.share(window, cx),
+            Pick::Paste => view.paste(window, cx),
+            Pick::NewFolder => view.create_new(true, window, cx),
+            Pick::NewText => view.create_new(false, window, cx),
+            Pick::Terminal => crate::ctx_menu::open_terminal(dir),
+            Pick::Undo => crate::undo::undo(cx),
+            Pick::OwnMenu => view.show_halo_menu(items, dir, background, Some(anchor - window.bounds().origin), menu_start(), window, cx),
+            Pick::WindowsMenu => view.show_native_menu(background, window, cx),
+            // With every command, as Shift+right click has them: the list is where all of them are.
+            Pick::List => crate::ctx_menu::with_options(|| view.show_halo_menu(items, dir, background, Some(list::nowhere(number)), None, window, cx)),
+            Pick::Row(_) => {}
+        });
+    });
+}
+
+/// A menu was made for the list (ctx_menu.rs calls this for every menu; only a hidden one is ours): its rows go to Nitro
+/// now and again each time the Explorer fills more of it.
+pub(crate) fn listed(menu: &Entity<MenuView>, pos: Point<Pixels>, cx: &mut App) {
+    let Some(number) = list::hidden(pos) else { return };
+    let ours = OPENING.with_borrow_mut(|opening| opening.as_mut().filter(|o| o.number == number).map(|o| o.list = Some(Listed::new(menu.clone()))).is_some());
+    if !ours { return; }
+    let watch = cx.observe(menu, move |_, cx| tell(number, cx));
+    OPENING.with_borrow_mut(|opening| if let Some(list) = opening.as_mut().and_then(|o| o.list.as_mut()) { list.watch = Some(watch); });
+    tell(number, cx);
+}
+
+fn tell(number: u32, cx: &App) {
+    let Some(reply) = REPLY_HWND.with_borrow(|h| *h) else { return };
+    OPENING.with_borrow_mut(|opening| {
+        let Some(o) = opening.as_mut().filter(|o| o.number == number) else { return };
+        if let Some(rows) = &mut o.list { list::post(&o.id, rows.messages(&o.id, cx), reply); }
+    });
+}
+
+/// One message to Halo's door in Nitro's app; what it answered.
+pub(crate) fn to_door(bytes: &mut [u8], reply: isize, wait_ms: u32) -> Option<usize> {
+    let door = unsafe { FindWindowW(DOOR, None) }.ok().filter(|door| !door.is_invalid())?;
+    let cds = COPYDATASTRUCT { dwData: MAGIC, cbData: bytes.len() as u32, lpData: bytes.as_mut_ptr().cast() };
+    let mut answer = 0;
+    let sent = unsafe { SendMessageTimeoutW(door, WM_COPYDATA, WPARAM(reply as usize), LPARAM(&cds as *const _ as isize), SMTO_ABORTIFHUNG | SMTO_BLOCK, wait_ms, Some(&mut answer)) };
+    (sent.0 != 0).then_some(answer)
+}
+
+/// What cannot be done right now, by the maps' reason names.
+fn off(background: bool, dir: &Path) -> Vec<&'static str> {
+    if !background { return Vec::new(); }
+    [("clipboardEmpty", !rf_win::clipboard::can_paste()), ("nothingToUndo", crate::undo::next_labels().0.is_none()), ("noTerminal", !crate::ctx_menu::can_open_terminal(dir))]
+        .into_iter().filter(|(_, off)| *off).map(|(why, _)| why).collect()
 }
 
 pub(crate) fn offer(view: &FolderView, items: &[PathBuf], dir: &Path, background: bool, window: &mut Window, cx: &mut Context<FolderView>) -> bool {
@@ -229,20 +343,17 @@ pub(crate) fn offer(view: &FolderView, items: &[PathBuf], dir: &Path, background
     let mut mouse = POINT::default();
     unsafe { let _ = QueryPerformanceCounter(&mut t0); let _ = GetCursorPos(&mut mouse); }
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    let id = format!("{}-{t0}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
+    // (a number a menu's place can carry exactly: list::nowhere)
+    let number = (NEXT.fetch_add(1, Ordering::Relaxed) % (1 << 20)) as u32;
+    let id = format!("{}-{t0}-{number}", std::process::id());
     let kind = kind(background, items.len(), single_dir(view, cx, items));
     let label = if background { dir.file_name() } else if items.len() == 1 { items[0].file_name() } else { None };
     let label = label.map(|s| s.to_string_lossy()).unwrap_or_default();
-    let mut bytes = open_json(&id, kind, items.len(), &label, mouse.x, mouse.y, t0);
+    let mut bytes = open_json(&id, kind, items.len(), &label, mouse.x, mouse.y, t0, &off(background, dir));
     OPENING.with_borrow_mut(|o| *o = None);
-    let taken = start_reply(cx).is_some_and(|reply| {
-        let cds = COPYDATASTRUCT { dwData: MAGIC, cbData: bytes.len() as u32, lpData: bytes.as_mut_ptr().cast() };
-        let mut answer = 0;
-        let sent = unsafe { SendMessageTimeoutW(desktop, WM_COPYDATA, WPARAM(reply as usize), LPARAM(&cds as *const _ as isize), SMTO_ABORTIFHUNG | SMTO_BLOCK, 60, Some(&mut answer)) };
-        sent.0 != 0 && answer == 1
-    });
+    let taken = start_reply(cx).is_some_and(|reply| to_door(&mut bytes, reply, 60) == Some(1));
     if taken {
-        OPENING.with_borrow_mut(|o| *o = Some(Opening { id: id.clone(), items: items.to_vec(), selection: view.selection_paths(), dir: dir.to_path_buf(), background,
+        OPENING.with_borrow_mut(|o| *o = Some(Opening { id: id.clone(), items: items.to_vec(), selection: view.selection_paths(), dir: dir.to_path_buf(), location: view.location().clone(), background, number, list: None,
             anchor: window.bounds().origin + window.mouse_position(), view: cx.entity().downgrade(), window: window.window_handle(), seen: HashSet::new() }));
     }
     if let Some(ask) = ask {
@@ -254,10 +365,49 @@ pub(crate) fn offer(view: &FolderView, items: &[PathBuf], dir: &Path, background
 
 #[cfg(test)]
 mod tests {
-    use super::{DOOR, answer, kind, open_json, parse_act, same_selection};
+    use super::{DOOR, Pick, kind, parse_act, pick, same_selection};
     use std::path::PathBuf;
     use std::collections::HashSet;
     use serde_json::Value;
+
+    fn open_json(id: &str, kind: &str, count: usize, label: &str, x: i32, y: i32, t0: i64) -> Vec<u8> {
+        super::open_json(id, kind, count, label, x, y, t0, &["clipboardEmpty"])
+    }
+    /// On items, with a list that holds row 7.
+    fn answer(act: &super::Act, id: &str, same: bool, seen: &HashSet<u64>) -> (isize, bool) {
+        super::answer(act, id, false, same, |row| row == 7, seen)
+    }
+    fn act(action: &str) -> super::Act {
+        parse_act(serde_json::json!({"v": 1, "type": "halo:act", "context": "id", "request": 9, "action": action}).to_string().as_bytes()).unwrap()
+    }
+
+    #[test]
+    fn each_place_runs_its_own_command_on_its_own_kind_of_target() {
+        use Pick::*;
+        let (items, background) = ((true, false), (false, true));
+        for (action, runs, (on_items, on_background)) in [
+            ("win.open", Open, items), ("many.open", Open, items), ("win.rename", Rename, items), ("many.rename", Rename, items),
+            ("win.copy", Copy, items), ("win.cut", Cut, items), ("win.properties", Properties, items), ("share.windows", Share, items),
+            ("win.paste", Paste, background), ("win.newFolder", NewFolder, background), ("new.text", NewText, background),
+            ("win.terminal", Terminal, background), ("win.undo", Undo, background),
+            ("ui.more", OwnMenu, (true, true)), ("ui.shellMenu", WindowsMenu, (true, true)), ("ui.list", List, (true, true)), ("row:7", Row(7), (true, true)),
+        ] {
+            assert_eq!(pick(action), Some(runs), "{action}");
+            for (on_background, works) in [(false, on_items), (true, on_background)] {
+                let said = super::answer(&act(action), "id", on_background, true, |row| row == 7, &HashSet::new());
+                assert_eq!(said, if works { (1, true) } else { (0, false) }, "{action} on the background: {on_background}");
+            }
+            // Never on a target that changed.
+            assert!(!super::answer(&act(action), "id", !on_items, false, |_| true, &HashSet::new()).1, "{action}");
+        }
+        for action in ["", "row:", "row:-1", "row:x", "win.delete", "ui.share", "look.tint"] { assert_eq!(pick(action), None, "{action}"); }
+    }
+    #[test]
+    fn a_row_that_went_away_runs_nothing() {
+        assert_eq!(answer(&act("row:7"), "id", true, &HashSet::new()), (1, true));
+        assert_eq!(answer(&act("row:8"), "id", true, &HashSet::new()), (2, false));
+        assert_eq!(answer(&act("row:7"), "id", true, &HashSet::from([9])), (1, false), "a repeated request");
+    }
 
     #[test]
     fn halo_has_its_own_door() { assert_eq!(unsafe { DOOR.to_string() }.unwrap(), "NitroHaloDoor"); }
@@ -280,6 +430,7 @@ mod tests {
         assert_eq!(value["type"], "halo:open");
         assert_eq!(value["x"], -100);
         assert_eq!(value["t0"], 123);
+        assert_eq!((&value["half"], &value["off"]), (&serde_json::json!(2), &serde_json::json!(["clipboardEmpty"])));
     }
 
     #[test]

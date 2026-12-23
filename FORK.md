@@ -85,6 +85,8 @@ All new functionality follows these principles:
 | `crates/rf-app/src/settings_reset.rs` | A reset goes back to Nitro's defaults; our fields in its lists |
 | `crates/rf-app/src/settings_nav.rs` | The Dock's and the desktop's pages are not listed |
 | `crates/rf-app/src/dock/control.rs` | Upstream's Dock never starts beside Nitro's |
+| `crates/rf-app/src/ctx_menu.rs` | A right click is offered to Nitro's Halo first (`nx_halo.rs`; the menu opens through `show_halo_menu`), and a menu built for Halo's list is handed to it (`nx_halo::listed`) |
+| `crates/rf-app/src/fluent_menu.rs` | A menu for Halo's list never gets a window (`hidden` in `show_ex`); `nx_halo_list.rs` reads its rows |
 | `crates/rf-app/src/folder_view.rs` | Age colours on the Modified column; Home's Quick setup only in the left pane |
 | `crates/rf-app/src/theme.rs` | The Look's ink and opacity on the palette |
 | `crates/rf-i18n/src/lib.rs` | The product's name in translated texts (the hook moved here with upstream's lookup on 21 Dec; off in rf-app's tests through the `test-threads` feature); our Spanish for texts upstream's lacks (`nx_es.rs`) |

@@ -293,7 +293,7 @@ const HOVER_DELAY: Duration = Duration::from_millis(220);
 
 pub struct MenuView {
     quick: Vec<Quick>,
-    root: Rc<Vec<Item>>,
+    pub(crate) root: Rc<Vec<Item>>, // nx: Halo's list reads it
     /// Bumped by `set_root` (the root popup must be rebuilt).
     root_gen: u64,
     pos: Point<Pixels>,
@@ -440,7 +440,8 @@ fn show_ex(
     let surface = theme::popup(cx, auto_liquid.unwrap_or(palette.liquid), explorer_context);
     let restore = window.focused(cx);
     let main = window.window_handle();
-    let menu = if cx.global::<crate::settings::Settings>().menu.quick_as_rows { quick_into_rows(menu) } else { menu };
+    let hidden = crate::nx_halo_list::hidden(pos).is_some(); // nx: a menu for Halo's list gets no window
+    let menu = if hidden || cx.global::<crate::settings::Settings>().menu.quick_as_rows { quick_into_rows(menu) } else { menu }; // nx: hidden
     let view = cx.new(|cx| MenuView {
         quick: menu.quick,
         // (rows the settings turn off leave their separators behind: two in a row, or one at an end, issue 4351)
@@ -471,6 +472,7 @@ fn show_ex(
     if !cx.global::<crate::settings::Settings>().menu_side_buttons {
         view.update(cx, |m, _| m.root = Rc::new(expand_sides((*m.root).clone())));
     }
+    if hidden { return view; } // nx
 
     // Acrylic popups (Windows 11); RF_INWINDOW_MENU=1 or a failure falls back to drawing the
     // menu inside the window.
@@ -1258,7 +1260,7 @@ impl MenuView {
         cx.notify();
     }
 
-    fn sub_items(&self, item: &Item) -> Option<Rc<Vec<Item>>> {
+    pub(crate) fn sub_items(&self, item: &Item) -> Option<Rc<Vec<Item>>> {
         match item {
             Item::Sub { items: Sub::Items(v), .. } => Some(v.clone()),
             Item::Sub { items: Sub::Pending { key, fallback }, .. } => Some(match (self.pending.get(key), fallback) {
@@ -1746,7 +1748,7 @@ fn placeholder(text: &str) -> Item {
 
 /// Every side button as a row of its own, right under its row (Settings › General › "Variants as buttons beside their command" off), in
 /// submenus too.
-fn expand_sides(items: Vec<Item>) -> Vec<Item> {
+pub(crate) fn expand_sides(items: Vec<Item>) -> Vec<Item> {
     let mut out = Vec::with_capacity(items.len() + 2);
     for item in items {
         match item {

@@ -273,6 +273,7 @@ impl FolderView {
         // then shrank (issues 4146, 4058: it was held back only where it had come back empty the last time for the same kind of
         // item, so the first menu of each kind opened with it and changed size).
         let menu_view = fluent_menu::show_context_holding(menu, pos, "more", window, cx);
+        crate::nx_halo::listed(&menu_view, pos, cx); // nx: Halo's list: this menu has no window, its rows go to Nitro
         // The user's own programs for the first selected file's type (Settings > File types): read with their icons
         // on the Open with task below, never on the UI thread (a registry read here would stall the click).
         let send_to = !background && send_to_fits(&items, cx);
