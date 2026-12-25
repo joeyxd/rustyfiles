@@ -93,3 +93,8 @@ All new functionality follows these principles:
 | `crates/rf-app/src/addons_page.rs` | No add-on that stands in for Nitro's own bar; no switch that only its Dock reads |
 | `crates/rf-app/src/suggest.rs` | Quick setup does not offer upstream's Dock and HyperGlass |
 | `crates/rf-win/src/lib.rs` | The module of our private pipe |
+| `crates/rf-core/src/entry.rs` | `plain_letter` also knows the Spanish and Portuguese letters, so every search finds "canción" by "cancion" |
+| `crates/rf-win/src/thumbs.rs` | `picture_for_door`: a file's own picture for the door, without a foreign thumbnail DLL for a common picture |
+| `crates/rf-win/src/drives.rs` | `kind_of` is visible to the door |
+| `crates/rf-app/src/folder_history.rs` | `latest` is visible to the crate: the door's `places` asks it for the last folders |
+| `Cargo.toml`, `crates/rf-app/Cargo.toml` | Our crate `crates/nx-door` (the control door's verbs that look) |

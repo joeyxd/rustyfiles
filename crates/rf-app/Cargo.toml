@@ -57,6 +57,8 @@ unicode-segmentation = "1"
 
 [target.'cfg(windows)'.dependencies]
 rf-win.workspace = true
+# nx: the door's verbs that look, answered off the drawing loop
+nx-door = { path = "../nx-door" }
 rf-elevate = { path = "../rf-elevate" }
 # installer and auto-update (GitHub Releases)
 velopack = { version = "=1.2.161", features = ["public-utils"] }

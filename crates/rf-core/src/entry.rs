@@ -374,6 +374,12 @@ fn unseen_mark(c: char) -> bool {
 /// A folded letter as the plain one a search accepts for it.
 fn plain_letter(c: char) -> char {
     match c {
+        // nx: Spanish and Portuguese as people type them: "diseno" finds "diseño", "cancion" finds "canción"
+        'ó' | 'ò' | 'ô' | 'õ' => 'o',
+        'í' | 'ì' | 'ï' => 'i',
+        'ú' | 'ù' => 'u',
+        'ã' => 'a',
+        'ñ' => 'n',
         'ş' => 's',
         'ğ' => 'g',
         'ü' | 'û' => 'u',

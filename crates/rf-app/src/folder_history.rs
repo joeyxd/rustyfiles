@@ -200,7 +200,7 @@ pub fn forget(folder: Option<&Path>) {
 }
 
 /// The `n` folders visited last: no drive, none of `pins`, and none that was only on the way to one inside it.
-fn latest(visits: &[Visit], n: usize, pins: &[PathBuf]) -> Vec<PathBuf> {
+pub(crate) fn latest(visits: &[Visit], n: usize, pins: &[PathBuf]) -> Vec<PathBuf> { // nx: visible for the door
     let pins: Vec<String> = pins.iter().map(|p| key(p)).collect();
     let mut after: Option<(String, i64)> = None;
     visits

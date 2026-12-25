@@ -491,6 +491,12 @@ pub fn picture_only(path: &Path, size: u32) -> Option<Bgra> {
     thumb_limit::run(path, move || picture_only_shell(&p, size)).ok().flatten()
 }
 
+/// nx: [`picture_only`] for Nitro's door: as in [`get_image`], a common picture whose provider is a DLL from outside Windows is decoded here, or has none.
+pub fn picture_for_door(path: &Path, size: u32) -> Option<Bgra> {
+    let foreign = is_common_picture(path) && path.extension().and_then(|e| e.to_str()).is_some_and(foreign_picture_provider);
+    if foreign { crate::look::decode::own_picture_thumbnail(path, size) } else { picture_only(path, size) }
+}
+
 fn picture_only_shell(path: &Path, size: u32) -> Option<Bgra> {
     ensure_com();
     let w = wide(path);

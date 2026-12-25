@@ -106,9 +106,14 @@ pub(crate) fn start(cx: &mut App) {
         return;
     }
     let (tx, mut rx) = futures::channel::mpsc::unbounded::<(String, Instant, std::sync::mpsc::Sender<String>)>();
-    let served = rf_win::nx_pipe::serve_with_deadline(move |line, client_deadline| {
+    let door = crate::nx_door_sources::door(cx);
+    let served = rf_win::nx_pipe::serve_clients(move |line, client| {
+        // The verbs that only look are answered here, on the client's own thread: a busy window does not slow them.
+        if let Some(reply) = door.answer(&line, client.deadline, &|| client.gone()) {
+            return reply;
+        }
         let (back, answer) = std::sync::mpsc::channel();
-        let deadline = (Instant::now() + TIMEOUT).min(client_deadline);
+        let deadline = (Instant::now() + TIMEOUT).min(client.deadline);
         if tx.unbounded_send((line, deadline, back)).is_err() {
             return error("Nitro Explorer is closing").to_string();
         }

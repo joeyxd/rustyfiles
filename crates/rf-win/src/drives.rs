@@ -271,7 +271,7 @@ pub fn share_of(letter: char) -> Option<String> {
 /// How long the list waits for a network drive's name and size (`list_drives_except`).
 const NETWORK_WAIT: std::time::Duration = std::time::Duration::from_millis(400);
 
-pub(crate) fn kind_of(letter: char) -> DriveKind {
+pub fn kind_of(letter: char) -> DriveKind { // nx: visible for the door
     let w = wide(&format!("{letter}:\\"));
     match unsafe { GetDriveTypeW(PCWSTR(w.as_ptr())) } {
         2 => DriveKind::Removable,

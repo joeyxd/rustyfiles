@@ -89,6 +89,7 @@ mod glass_watch;
 mod liquid;
 mod nx_look;
 mod nx_control;
+mod nx_door_sources; // nx: what the door's looks ask of the running program.
 mod nx_age; // nx: Modified date colours.
 mod nx_product; // nx: what Nitro's own dock, Start and desktop stand in for.
 mod nx_defaults; // nx: one-time settings migration.

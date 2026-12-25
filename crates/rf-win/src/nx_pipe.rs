@@ -33,6 +33,19 @@ const NAME_WAIT: Duration = Duration::from_secs(60);
 const NAME_POLL: Duration = Duration::from_millis(200);
 type WatchedClient = (Instant, Weak<OwnedHandle>);
 
+/// The one who asked, for a handler that waits: until when it is served, and whether it is still there.
+pub struct Client<'a> {
+    pub deadline: Instant,
+    pipe: &'a File,
+}
+
+impl Client<'_> {
+    pub fn gone(&self) -> bool {
+        // SAFETY: the pipe is open as long as it is borrowed, and nobody else reads or writes it while the handler runs
+        unsafe { PeekNamedPipe(HANDLE(self.pipe.as_raw_handle()), None, 0, None, None, None) }.is_err()
+    }
+}
+
 fn default_name() -> String {
     let user = std::env::var("USERNAME").unwrap_or_default().to_lowercase();
     format!(r"\\.\pipe\nitro-explorer-control-{user}-{}", crate::single_instance::session_id())
@@ -83,11 +96,11 @@ fn listener_when_free(name: &[u16], sd: &Descriptor, wait: Duration) -> Option<F
 }
 
 pub fn serve(handler: impl Fn(String) -> String + Send + Sync + 'static) -> bool {
-    serve_with_deadline(move |line, _| handler(line))
+    serve_clients(move |line, _| handler(line))
 }
 
-/// Passes the connection deadline to handlers that wait for work on another thread.
-pub fn serve_with_deadline(handler: impl Fn(String, Instant) -> String + Send + Sync + 'static) -> bool {
+/// Passes the client to handlers that wait for work on another thread.
+pub fn serve_clients(handler: impl Fn(String, &Client) -> String + Send + Sync + 'static) -> bool {
     let Some(name) = pipe_name() else { return false };
     if std::env::var_os("NITRO_EXPLORER_CONFIG_DIR").is_some() && name.eq_ignore_ascii_case(&default_name()) {
         return false;
@@ -95,7 +108,7 @@ pub fn serve_with_deadline(handler: impl Fn(String, Instant) -> String + Send + 
     serve_at(&name, CLIENT_LIMIT, handler)
 }
 
-fn serve_at(name: &str, limit: Duration, handler: impl Fn(String, Instant) -> String + Send + Sync + 'static) -> bool {
+fn serve_at(name: &str, limit: Duration, handler: impl Fn(String, &Client) -> String + Send + Sync + 'static) -> bool {
     let Some(sid) = crate::dock::startuser::current_sid() else { return false };
     let mut sd = PSECURITY_DESCRIPTOR::default();
     let text = wide(sddl(&sid));
@@ -170,7 +183,7 @@ fn watch_clients(clients: mpsc::Receiver<WatchedClient>) {
     }
 }
 
-fn serve_client(mut pipe: File, deadline: Instant, handler: &impl Fn(String, Instant) -> String) {
+fn serve_client(mut pipe: File, deadline: Instant, handler: &impl Fn(String, &Client) -> String) {
     let mut bytes = Vec::new();
     let mut input = BufReader::new((&pipe).take((LIMIT + 1) as u64));
     if Instant::now() >= deadline || input.read_until(b'\n', &mut bytes).is_err()
@@ -181,7 +194,7 @@ fn serve_client(mut pipe: File, deadline: Instant, handler: &impl Fn(String, Ins
     let reply = if bytes.last() == Some(&b'\n') {
         bytes.pop();
         match String::from_utf8(bytes) {
-            Ok(line) => handler(line, deadline),
+            Ok(line) => handler(line, &Client { deadline, pipe: &pipe }),
             Err(_) => r#"{"ok":false,"error":"Request must be UTF-8"}"#.into(),
         }
     } else if bytes.len() > LIMIT {
@@ -308,6 +321,27 @@ mod tests {
             assert!(Instant::now() < deadline, "server did not drop the client");
             std::thread::sleep(POLL);
         }
+    }
+
+    #[test]
+    fn a_handler_sees_its_client_leave() {
+        let name = test_name();
+        let (tx, rx) = mpsc::channel();
+        assert!(serve_at(&name, CLIENT_LIMIT, move |line, client| {
+            let there = !client.gone();
+            let started = Instant::now();
+            while !client.gone() && started.elapsed() < Duration::from_secs(5) {
+                std::thread::sleep(POLL);
+            }
+            let _ = tx.send((there, started.elapsed()));
+            line
+        }));
+        let mut client = connect(&name, Duration::from_secs(1)).unwrap();
+        client.write_all(b"wait\n").unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        drop(client);
+        let (there, left_after) = rx.recv_timeout(Duration::from_secs(8)).unwrap();
+        assert!(there && left_after > Duration::from_millis(100) && left_after < Duration::from_secs(3), "{there} {left_after:?}");
     }
 
     #[test]
