@@ -5,7 +5,7 @@ use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock, mpsc};
 
-use gpui_kit::{App, Entity, Hsla, Pixels, Point, RenderImage, Rgba, Subscription, point, px};
+use gpui::{App, Entity, Hsla, Pixels, Point, RenderImage, Rgba, Subscription, point, px};
 use serde_json::{Value, json};
 
 use crate::fluent_menu::{Item, MenuIcon, MenuView, Run, Sub, expand_sides};
@@ -148,8 +148,8 @@ fn hex(colour: Hsla) -> String {
 
 /// A row's picture as a small data image: the menu's line icons as SVG in the list's white, the programs' own as PNG.
 fn picture(icon: &MenuIcon, cx: &App) -> Option<String> {
-    let line = |name: &gpui_kit::assets::IconName, colour: &str| {
-        let svg = cx.asset_source().load(&name.path()).ok()??;
+    let line = |name: &rf_ui::IconName, colour: &str| {
+        let svg = cx.asset_source().load(name.path()).ok()??;
         Some(data("svg+xml", std::str::from_utf8(&svg).ok()?.replace("currentColor", colour).as_bytes()))
     };
     match icon {
@@ -205,7 +205,7 @@ pub(crate) fn post(context: &str, messages: Vec<Vec<u8>>, reply: isize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui_kit::assets::IconName as L;
+    use rf_ui::IconName as L;
 
     fn row(name: &str) -> Item { Item::action(name.to_string(), MenuIcon::None, |_, _| {}) }
     fn read(rows: &mut Rows, items: Vec<Item>, late: Option<Vec<Item>>) -> Vec<Value> {

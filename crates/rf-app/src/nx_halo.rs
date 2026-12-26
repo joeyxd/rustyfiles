@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use futures::{StreamExt, channel::{mpsc as async_mpsc, oneshot}};
-use gpui_kit::{AnyWindowHandle, App, Context, Entity, Pixels, Point, WeakEntity, Window};
+use gpui::{AnyWindowHandle, App, Context, Entity, Pixels, Point, WeakEntity, Window};
 use serde::Deserialize;
 use serde_json::json;
 use windows::core::w;
@@ -35,8 +35,12 @@ fn kind(background: bool, count: usize, single_dir: bool) -> &'static str {
     }
 }
 
-/// What this Explorer can do, told with each opening: 2 = it runs every place and hands its menu over as data.
-const HALF: u8 = 2;
+/// What this Explorer can do, told with each opening: 2 = it runs every place and hands its menu over as data, 3 = it also
+/// tells Max what was clicked.
+const HALF: u8 = 3;
+/// The most things named to Max, and the most one message holds: the rest is only counted.
+const TOLD: usize = 100;
+const TOLD_BYTES: usize = 64 * 1024;
 /// How long a pick waits for the Explorer's own thread to look at its target. Past it the answer is "gone" and nothing runs:
 /// the window has just been given the keyboard back and may be drawing, so it is not a short time.
 const LOOK: Duration = Duration::from_millis(500);
@@ -78,7 +82,7 @@ fn parse_act(bytes: &[u8]) -> Option<Act> {
 
 /// What a pick runs. Each one is a command the Explorer's own menu has.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Pick { Open, Rename, Copy, Cut, Properties, Share, Paste, NewFolder, NewText, Terminal, Undo, OwnMenu, WindowsMenu, List, Row(u32) }
+enum Pick { Open, Rename, Copy, Cut, Properties, Share, Paste, NewFolder, NewText, Terminal, Undo, OwnMenu, WindowsMenu, List, Max, Row(u32) }
 
 fn pick(action: &str) -> Option<Pick> {
     Some(match action {
@@ -97,6 +101,7 @@ fn pick(action: &str) -> Option<Pick> {
         "ui.more" => Pick::OwnMenu,
         "ui.shellMenu" => Pick::WindowsMenu,
         "ui.list" => Pick::List,
+        "ui.max" => Pick::Max,
         _ => Pick::Row(action.strip_prefix("row:")?.parse().ok()?),
     })
 }
@@ -108,19 +113,55 @@ impl Pick {
         match self {
             Pick::Open | Pick::Rename | Pick::Copy | Pick::Cut | Pick::Properties | Pick::Share => !background,
             Pick::Paste | Pick::NewFolder | Pick::NewText | Pick::Terminal | Pick::Undo => background,
-            Pick::OwnMenu | Pick::WindowsMenu | Pick::List | Pick::Row(_) => true,
+            Pick::OwnMenu | Pick::WindowsMenu | Pick::List | Pick::Max | Pick::Row(_) => true,
         }
     }
 }
 
 /// The answer to a pick (1 it runs, 2 its target is gone, 0 not a command here) and whether this one runs it.
 /// `same`: the window, the folder and the items are the ones that were clicked. `has_row`: the list still holds a row.
-fn answer(act: &Act, id: &str, background: bool, same: bool, has_row: impl Fn(u32) -> bool, seen: &HashSet<u64>) -> (isize, bool) {
+/// `told`: something of it can be named to Max.
+fn answer(act: &Act, id: &str, background: bool, same: bool, told: bool, has_row: impl Fn(u32) -> bool, seen: &HashSet<u64>) -> (isize, bool) {
     let Some(pick) = pick(&act.action).filter(|pick| pick.fits(background)) else { return (0, false) };
     if act.context != id || !same { return (2, false); }
     if seen.contains(&act.request) { return (1, false); }
-    if matches!(pick, Pick::Row(row) if !has_row(row)) { return (2, false); }
+    if matches!(pick, Pick::Row(row) if !has_row(row)) || pick == Pick::Max && !told { return (2, false); }
     (1, true)
+}
+
+/// What Max is told: the clicked things, or the folder of an empty area; only those with a path of their own on the disk.
+fn for_max(items: &[PathBuf], dir: &Path, background: bool) -> Vec<PathBuf> {
+    // (the disk is asked only when a name in the path looks like an archive: an offline network path would hang)
+    let on_disk = |path: &&PathBuf| path.is_absolute() && path.to_str().is_some() && !rf_win::ftp::is_remote(path)
+        && rf_core::Location::Path((*path).clone()).cloud_address().is_none() && crate::archive_view::split_inside(path).is_none();
+    if background { return Some(dir.to_path_buf()).iter().filter(on_disk).cloned().collect(); }
+    items.iter().filter(on_disk).cloned().collect()
+}
+
+/// The message with them: as many as fit, all of them counted.
+fn files_json(id: &str, paths: &[PathBuf]) -> Vec<u8> {
+    let mut names: Vec<&str> = paths.iter().filter_map(|path| path.to_str()).take(TOLD).collect();
+    loop {
+        let bytes = serde_json::to_vec(&json!({"v":1,"type":"halo:files","context":id,"count":paths.len(),"paths":names})).unwrap();
+        if bytes.len() <= TOLD_BYTES || names.len() <= 1 { return bytes; }
+        names.truncate(names.len() / 2);
+    }
+}
+
+/// Tells Nitro's app, on a thread of its own: it opens a new chat, so it may take the front from this program.
+fn tell_max(mut bytes: Vec<u8>) {
+    let Some(reply) = REPLY_HWND.with_borrow(|h| *h) else { return };
+    std::thread::spawn(move || {
+        unsafe {
+            if let Ok(door) = FindWindowW(DOOR, None) {
+                let mut app = 0;
+                GetWindowThreadProcessId(door, Some(&mut app));
+                let _ = AllowSetForegroundWindow(app);
+            }
+        }
+        let answer = to_door(&mut bytes, reply, 1000);
+        log_line(|| format!("explorer max answer={}", answer.map_or(-1, |n| n as isize)));
+    });
 }
 
 fn same_selection(before: &[PathBuf], after: &[PathBuf]) -> bool {
@@ -152,6 +193,11 @@ impl Opening {
             same_selection(&self.selection, &view.selection_paths()) && view.menu_dir(&self.items).as_ref() == Some(&self.dir)
                 && *view.location() == self.location
         })
+    }
+    /// What the pick runs, looked at now.
+    fn answer(&self, act: &Act, cx: &App) -> (isize, bool) {
+        let told = act.action != "ui.max" || !for_max(&self.items, &self.dir, self.background).is_empty();
+        answer(act, &self.id, self.background, self.valid(cx), told, |row| self.has_row(row), &self.seen)
     }
     fn has_row(&self, row: u32) -> bool { self.list.as_ref().is_some_and(|list| list.run_of(row).is_some()) }
 }
@@ -264,7 +310,7 @@ fn start_reply(cx: &mut App) -> Option<isize> {
     cx.spawn(async move |cx| {
         while let Some(Incoming { act, answer: tx, replied }) = receiver.next().await {
             let (result, fresh) = cx.update(|cx| OPENING.with_borrow(|opening| {
-                opening.as_ref().map_or((2, false), |o| answer(&act, &o.id, o.background, o.valid(cx), |row| o.has_row(row), &o.seen))
+                opening.as_ref().map_or((2, false), |o| o.answer(&act, cx))
             }));
             if tx.send(result).is_ok() && fresh && replied.await.is_ok() {
                 let _ = cx.update(|cx| run(&act, cx));
@@ -278,9 +324,10 @@ fn start_reply(cx: &mut App) -> Option<isize> {
 fn run(act: &Act, cx: &mut App) {
     let opening = OPENING.with_borrow_mut(|opening| {
         let o = opening.as_mut()?;
-        if !answer(act, &o.id, o.background, o.valid(cx), |row| o.has_row(row), &o.seen).1 { return None; }
+        if !o.answer(act, cx).1 { return None; }
         o.seen.insert(act.request);
         let pick = pick(&act.action)?;
+        if pick == Pick::Max { tell_max(files_json(&o.id, &for_max(&o.items, &o.dir, o.background))); return None; }
         let row = match pick { Pick::Row(row) => Some(o.list.as_ref()?.run_of(row)?), _ => None };
         Some((pick, row, o.view.clone(), o.window, o.items.clone(), o.dir.clone(), o.background, o.anchor, o.number))
     });
@@ -304,7 +351,7 @@ fn run(act: &Act, cx: &mut App) {
             Pick::WindowsMenu => view.show_native_menu(background, window, cx),
             // With every command, as Shift+right click has them: the list is where all of them are.
             Pick::List => crate::ctx_menu::with_options(|| view.show_halo_menu(items, dir, background, Some(list::nowhere(number)), None, window, cx)),
-            Pick::Row(_) => {}
+            Pick::Max | Pick::Row(_) => {}
         });
     });
 }
@@ -353,7 +400,7 @@ pub(crate) fn hold(view: &FolderView, press: (Point<Pixels>, u32), window: &mut 
         cx.background_executor().timer(HOLD).await;
         let _ = view.update_in(cx, |view, window, cx| {
             if view.right_press != Some(press) || !right_down() || crate::ctx_menu::shift_down() || cx.global::<crate::settings::Settings>().menu.always_classic
-                || matches!(view.location(), rf_core::Location::Shell { .. }) { return; }
+                || matches!(view.location(), rf_core::Location::Shell { .. }) || view.location().cloud_address().is_some() { return; }
             let items = view.selection_paths();
             if *view.location() != was.0 || items != was.1 { return; }
             let Some(dir) = view.menu_dir(&items).filter(|_| !items.is_empty()) else { return };
@@ -406,7 +453,7 @@ mod tests {
     }
     /// On items, with a list that holds row 7.
     fn answer(act: &super::Act, id: &str, same: bool, seen: &HashSet<u64>) -> (isize, bool) {
-        super::answer(act, id, false, same, |row| row == 7, seen)
+        super::answer(act, id, false, same, true, |row| row == 7, seen)
     }
     fn act(action: &str) -> super::Act {
         parse_act(serde_json::json!({"v": 1, "type": "halo:act", "context": "id", "request": 9, "action": action}).to_string().as_bytes()).unwrap()
@@ -421,15 +468,15 @@ mod tests {
             ("win.copy", Copy, items), ("win.cut", Cut, items), ("win.properties", Properties, items), ("share.windows", Share, items),
             ("win.paste", Paste, background), ("win.newFolder", NewFolder, background), ("new.text", NewText, background),
             ("win.terminal", Terminal, background), ("win.undo", Undo, background),
-            ("ui.more", OwnMenu, (true, true)), ("ui.shellMenu", WindowsMenu, (true, true)), ("ui.list", List, (true, true)), ("row:7", Row(7), (true, true)),
+            ("ui.more", OwnMenu, (true, true)), ("ui.shellMenu", WindowsMenu, (true, true)), ("ui.list", List, (true, true)), ("ui.max", Max, (true, true)), ("row:7", Row(7), (true, true)),
         ] {
             assert_eq!(pick(action), Some(runs), "{action}");
             for (on_background, works) in [(false, on_items), (true, on_background)] {
-                let said = super::answer(&act(action), "id", on_background, true, |row| row == 7, &HashSet::new());
+                let said = super::answer(&act(action), "id", on_background, true, true, |row| row == 7, &HashSet::new());
                 assert_eq!(said, if works { (1, true) } else { (0, false) }, "{action} on the background: {on_background}");
             }
             // Never on a target that changed.
-            assert!(!super::answer(&act(action), "id", !on_items, false, |_| true, &HashSet::new()).1, "{action}");
+            assert!(!super::answer(&act(action), "id", !on_items, false, true, |_| true, &HashSet::new()).1, "{action}");
         }
         for action in ["", "row:", "row:-1", "row:x", "win.delete", "ui.share", "look.tint"] { assert_eq!(pick(action), None, "{action}"); }
     }
@@ -438,6 +485,35 @@ mod tests {
         assert_eq!(answer(&act("row:7"), "id", true, &HashSet::new()), (1, true));
         assert_eq!(answer(&act("row:8"), "id", true, &HashSet::new()), (2, false));
         assert_eq!(answer(&act("row:7"), "id", true, &HashSet::from([9])), (1, false), "a repeated request");
+    }
+
+    #[test]
+    fn max_is_told_only_what_has_a_path_on_the_disk() {
+        let on_disk = std::env::current_exe().unwrap();
+        let folder = on_disk.parent().unwrap().to_path_buf();
+        let kept = std::env::temp_dir().join(format!("nx-halo-max-{}", std::process::id()));
+        std::fs::create_dir_all(&kept).unwrap();
+        let zip = kept.join("a.zip");
+        std::fs::write(&zip, b"PK\x05\x06\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0").unwrap();
+        let items = [on_disk.clone(), PathBuf::from("ftp://site/a.txt"), zip.clone(), zip.join("inside.txt"), PathBuf::from("bare.txt")];
+        let told = super::for_max(&items, &folder, false);
+        let _ = std::fs::remove_dir_all(&kept);
+        assert_eq!(told, [on_disk, zip], "an archive is a file, what is inside it is not");
+        assert_eq!(super::for_max(&[], &folder, true), [folder], "an empty area is its folder");
+        assert_eq!(super::for_max(&[], &PathBuf::from("ftp://site/"), true), [] as [PathBuf; 0]);
+        let with = |told| super::answer(&act("ui.max"), "id", false, true, told, |_| false, &HashSet::new());
+        assert_eq!((with(true), with(false)), ((1, true), (2, false)), "nothing to tell: nothing runs");
+    }
+    #[test]
+    fn a_long_selection_is_named_in_part_and_counted_whole() {
+        let read = |paths: &[PathBuf]| { let bytes = super::files_json("id", paths); assert!(bytes.len() <= 64 * 1024); serde_json::from_slice::<Value>(&bytes).unwrap() };
+        let short: Vec<PathBuf> = (0..240).map(|n| format!(r"C:\Fotos\año {n}.jpg").into()).collect();
+        let told = read(&short);
+        assert_eq!((&told["type"], &told["v"], &told["context"], &told["count"]), (&"halo:files".into(), &1.into(), &"id".into(), &240.into()));
+        assert_eq!((told["paths"].as_array().unwrap().len(), &told["paths"][0]), (100, &r"C:\Fotos\año 0.jpg".into()));
+        let long: Vec<PathBuf> = (0..90).map(|n| format!(r"C:\{}\{n}", "界".repeat(400)).into()).collect();
+        let told = read(&long);
+        assert!((1..90).contains(&told["paths"].as_array().unwrap().len()) && told["count"] == 90);
     }
 
     /// An app from before the flick answers 1 to a held press: the ring is up, and the button stays this window's.
@@ -467,7 +543,7 @@ mod tests {
         assert_eq!(value["type"], "halo:open");
         assert_eq!(value["x"], -100);
         assert_eq!(value["t0"], 123);
-        assert_eq!((&value["half"], &value["off"], &value["held"]), (&serde_json::json!(2), &serde_json::json!(["clipboardEmpty"]), &serde_json::json!(true)));
+        assert_eq!((&value["half"], &value["off"], &value["held"]), (&serde_json::json!(3), &serde_json::json!(["clipboardEmpty"]), &serde_json::json!(true)));
     }
 
     #[test]
