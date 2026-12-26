@@ -2679,6 +2679,7 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         sw("cursor-shake", p, s.cursor_shake, |s, v| s.cursor_shake = v),
     ));
     part_at(v.len(), Sub::Shortcuts);
+    if crate::nx_product::UPSTREAM_DESKTOP { // nx: it opens only where its own Start has the Windows key; Win+V stays Windows'
     v.push(card(
         p,
         L::ClipboardPaste,
@@ -2686,6 +2687,7 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("rustyfiles çalışırken kopyaladıklarınızı yalnızca bellekte tutar. Kapatınca geçmiş silinir. rustyfiles kabuğunda Windows tuşunun Başlat’ı açması gerekir.")),
         sw("clipboard-history", p, s.shell_clip_panel, |s, v| s.shell_clip_panel = v),
     ));
+    } // nx
     v.push(card(
         p,
         L::Keyboard,

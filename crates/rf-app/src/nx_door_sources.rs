@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use gpui_kit::App;
+use gpui::App;
 use nx_door::{Door, Sources};
 use parking_lot::Mutex;
 use rf_win::{Drive, KnownFolder};

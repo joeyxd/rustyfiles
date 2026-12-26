@@ -1,7 +1,7 @@
-use gpui_kit::assets::IconName as L;
-use gpui_kit::component::{Icon, h_flex, tooltip::Tooltip};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::*;
+use rf_ui::IconName as L;
+use rf_ui::{Icon, h_flex};
+use rf_ui::FluentBuilder as _;
+use gpui::*;
 use rf_core::previewpane::PreviewPos;
 
 use super::preview_dock;
@@ -187,7 +187,7 @@ fn button(id: &'static str, icon: L, width: f32, label: Option<&'static str>, ti
         .text_color(p.text)
         .hover(move |style| style.bg(p.hover))
         .occlude()
-        .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
+        .tooltip(move |_, cx| rf_ui::tooltip::text(tip.clone(), cx))
         .child(Icon::new(icon).size(px(16.)).flex_shrink_0())
         .children(label.map(|label| div().min_w_0().truncate().child(label)))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

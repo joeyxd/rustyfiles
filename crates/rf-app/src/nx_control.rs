@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use futures::StreamExt;
-use gpui_kit::{AnyWindowHandle, App, AsyncApp};
+use gpui::{AnyWindowHandle, App, AsyncApp};
 use rf_core::desktop::geom::Rect;
 use rf_core::history::Location;
 use rf_win::dock::monitors::{displays, monitor_of_window};

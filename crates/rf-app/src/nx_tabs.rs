@@ -6,9 +6,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use gpui_kit::assets::IconName as L;
-use gpui_kit::component::Icon;
-use gpui_kit::*;
+use rf_ui::IconName as L;
+use rf_ui::Icon;
+use gpui::*;
 use rf_core::Location;
 
 use crate::theme::{self, Palette};

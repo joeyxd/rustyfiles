@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::f32::consts::PI;
 use std::time::{Duration, Instant};
 
-use gpui_kit::*;
+use gpui::*;
 
 /// The capsule's colours: its waiting pair, and the emerald it shows for the Look's default cyan.
 const PINK: u32 = 0xf472b6;

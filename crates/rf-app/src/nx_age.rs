@@ -1,4 +1,4 @@
-use gpui_kit::Hsla;
+use gpui::Hsla;
 
 use crate::settings::{HeatStyle, Settings};
 

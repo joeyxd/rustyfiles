@@ -9,7 +9,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use futures::{StreamExt, channel::mpsc};
-use gpui_kit::{AnyElement, App, Hsla, IntoElement, Styled, div, linear_color_stop, linear_gradient, px};
+use gpui::{AnyElement, App, Hsla, IntoElement, Styled, div, linear_color_stop, linear_gradient, px};
 use parking_lot::{Mutex, RwLock};
 use rf_win::glass::{self, LookParams};
 use rf_win::watch::{self, DirWatch};
@@ -63,7 +63,7 @@ fn next_look(current: Option<Look>, parsed: Option<Look>) -> Option<Look> {
 }
 
 fn hexa(color: u32, alpha: f32) -> Hsla {
-    Hsla { a: alpha, ..gpui_kit::rgb(color).into() }
+    Hsla { a: alpha, ..gpui::rgb(color).into() }
 }
 
 /// CSS `color-mix(in srgb, a <weight>, b)`: `weight` of `a`, the rest of `b`.

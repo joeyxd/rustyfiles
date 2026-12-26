@@ -5,8 +5,8 @@
 //!
 //! Upstream's code stays as it is and keeps its tests: stage 7 (COVERAGE 24.9, Windows with no Explorer at all) may use parts of it.
 
-use gpui_kit::assets::IconName as L;
-use gpui_kit::{AnyElement, IntoElement as _, div};
+use rf_ui::IconName as L;
+use gpui::{AnyElement, IntoElement as _, div};
 
 use crate::addons::Manifest;
 use crate::run_mode::Mode;
@@ -56,8 +56,9 @@ fn without_desktop_page(place: Place) -> Place {
     if place.sub.is_some_and(is_desktop_page) { Place::cat(place.cat) } else { place }
 }
 
-/// The add-ons the store lists: rustyisland is a second bar at the top of the screen that takes Windows' notifications, the music's
-/// controls and the clipboard, all of them places Nitro has. One that is installed stays listed, or it could not be removed.
+/// The add-ons the store lists, less the ones that do what Nitro does, on the same place of the screen: rustyisland and notchi are a
+/// second bar at the top (Windows' notifications, the music's controls, the clipboard), rustywallpaper a second live wallpaper,
+/// rustygroups a second arrangement of the desktop's icons. One that is installed stays listed, or it could not be removed.
 pub(crate) fn addons_shown(mut m: Manifest) -> Manifest {
     if !UPSTREAM_DESKTOP {
         m.addons.retain(|a| !stands_in_for_nitro(&a.id) || crate::addons::installed(&a.id).is_some());
@@ -66,8 +67,10 @@ pub(crate) fn addons_shown(mut m: Manifest) -> Manifest {
 }
 
 fn stands_in_for_nitro(addon: &str) -> bool {
-    addon == "rustyisland"
+    STAND_INS.contains(&addon)
 }
+
+const STAND_INS: [&str; 4] = ["rustyisland", "notchi", "rustygroups", "rustywallpaper"];
 
 /// What the season's decorations do here: upstream's text begins with its Dock.
 pub(crate) fn seasonal_text(upstream: &'static str) -> &'static str {
@@ -184,12 +187,12 @@ mod tests {
     }
 
     #[test]
-    fn only_the_second_bar_is_left_out_of_the_add_ons() {
+    fn only_what_nitro_does_itself_is_left_out_of_the_add_ons() {
         let list = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../addons.json")).unwrap();
         let list: crate::addons::Manifest = serde_json::from_slice(&list).unwrap();
         let ids: Vec<&str> = list.addons.iter().map(|a| a.id.as_str()).collect();
         let out: Vec<&str> = ids.iter().copied().filter(|id| stands_in_for_nitro(id)).collect();
-        assert_eq!(out, ["rustyisland"], "the id in the list changed, or the add-on is gone: {ids:?}");
+        assert_eq!(out, super::STAND_INS, "an id in the list changed, or an add-on is gone: {ids:?}");
     }
 
     #[test]
@@ -207,13 +210,14 @@ mod tests {
         let (project, desktop) = ("nx_product::UPSTREAM_PROJECT", "nx_product::UPSTREAM_DESKTOP");
         assert_eq!(count(include_str!("whats_new.rs"), project), 1, "the What's new tab");
         assert_eq!(count(include_str!("installer.rs"), project), 2, "the star and coffee strips");
+        assert_eq!(count(include_str!("suggest.rs"), project), 1, "the invitations to its Discord server and to review it");
         let settings = include_str!("settings_view.rs");
         assert_eq!(count(settings, project), 3, "About: the channels, the rows, the What's new switch");
-        assert_eq!(count(settings, desktop), 3, "the snip, the season on the Dock and the desktop, the Windows shell");
+        assert_eq!(count(settings, desktop), 4, "its clipboard history, the snip, the season on the Dock and the desktop, the Windows shell");
         assert_eq!(count(settings, "nx_product::listed_place(place)"), 1, "links to a page that is not listed");
         let addons = include_str!("addons_page.rs");
         assert_eq!(count(addons, desktop), 2, "the Dock's switches of hypersnip and HyperTask");
-        assert_eq!(count(addons, "nx_product::addons_shown("), 1, "the second bar");
+        assert_eq!(count(addons, "nx_product::addons_shown("), 1, "what Nitro does itself");
     }
 
     #[test]

@@ -90,8 +90,8 @@ All new functionality follows these principles:
 | `crates/rf-i18n/src/lib.rs` | The product's name in translated texts (the hook moved here with upstream's lookup on 21 Dec; off in rf-app's tests through the `test-threads` feature); our Spanish for texts upstream's lacks (`nx_es.rs`) |
 | `crates/rf-app/src/installer.rs` | The first start never replaces Windows Explorer, nor asks to; no star or coffee strip |
 | `crates/rf-app/src/whats_new.rs` | Upstream's What's new tab never opens by itself |
-| `crates/rf-app/src/addons_page.rs` | No add-on that stands in for Nitro's own bar; no switch that only its Dock reads |
-| `crates/rf-app/src/suggest.rs` | Quick setup does not offer upstream's Dock and HyperGlass |
+| `crates/rf-app/src/addons_page.rs` | No add-on that stands in for Nitro's own bar, wallpaper or desktop; no switch that only its Dock reads |
+| `crates/rf-app/src/suggest.rs` | Quick setup does not offer upstream's Dock and HyperGlass; no invitation to its Discord server or to review it |
 | `crates/rf-win/src/lib.rs` | The module of our private pipe |
 | `crates/rf-core/src/entry.rs` | `plain_letter` also knows the Spanish and Portuguese letters, so every search finds "canción" by "cancion" |
 | `crates/rf-win/src/thumbs.rs` | `picture_for_door`: a file's own picture for the door, without a foreign thumbnail DLL for a common picture |
