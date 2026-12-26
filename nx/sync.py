@@ -2,6 +2,7 @@
 """Nitro Explorer: brings the fork up to upstream. Every session starts here (Joi's rule, 4 Dec 2026).
 
     python nx/sync.py          fetch upstream, move `upstream`, replay our commits on it
+    python nx/sync.py --to v1.3.4   the same, but only up to that release instead of the newest commit (may go with --dry)
     python nx/sync.py --dry    fetch and say what would be replayed; change nothing else
     python nx/sync.py --again  replay and regenerate even when upstream has not moved (after an identity rule fix)
 
@@ -41,10 +42,10 @@ def busy(root):
     return [n for n in ("rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "MERGE_HEAD") if os.path.exists(os.path.join(gitdir, n))]
 
 
-def sync(root=ROOT, remote="upstream", branch="main", ours="nitro/main", dry=False, identity=None, say=print, again=False):
+def sync(root=ROOT, remote="upstream", branch="main", ours="nitro/main", dry=False, identity=None, say=print, again=False, to=None):
     """0 synced or up to date, 1 stopped at a conflict or a failed identity run, 2 refused to start."""
     if identity is not None:
-        return _sync(root, remote, branch, ours, dry, identity, say, again)
+        return _sync(root, remote, branch, ours, dry, identity, say, again, to)
     with tempfile.TemporaryDirectory(prefix="nx-identity-") as tmp:
         script = os.path.join(tmp, "identity.py")
         blob = subprocess.run(["git", "show", f"{ours}:nx/identity.py"], cwd=root, capture_output=True)
@@ -53,10 +54,10 @@ def sync(root=ROOT, remote="upstream", branch="main", ours="nitro/main", dry=Fal
             return 2
         with open(script, "wb") as f:
             f.write(blob.stdout)
-        return _sync(root, remote, branch, ours, dry, [sys.executable, script, "--root", root], say, again)
+        return _sync(root, remote, branch, ours, dry, [sys.executable, script, "--root", root], say, again, to)
 
 
-def _sync(root, remote, branch, ours, dry, identity, say, again=False):
+def _sync(root, remote, branch, ours, dry, identity, say, again=False, to=None):
     if out(root, "rev-parse", "--abbrev-ref", "HEAD") != ours:
         say(f"refused: check out {ours} first")
         return 2
@@ -68,6 +69,15 @@ def _sync(root, remote, branch, ours, dry, identity, say, again=False):
     base = out(root, "merge-base", ours, f"refs/heads/{remote}")
     git(root, "fetch", remote)
     new = out(root, "rev-parse", f"refs/remotes/{remote}/{branch}")
+    if to:
+        tag = git(root, "rev-parse", "--verify", "--quiet", f"refs/tags/{to}^{{commit}}", check=False).stdout.strip()
+        if not tag or git(root, "merge-base", "--is-ancestor", tag, new, check=False).returncode:
+            say(f"refused: {to} is not a release of {remote}/{branch}")
+            return 2
+        if git(root, "merge-base", "--is-ancestor", base, tag, check=False).returncode:
+            say(f"refused: {to} is older than what we stand on ({base[:8]})")
+            return 2
+        new = tag
     if git(root, "rev-list", "--merges", f"{base}..{ours}").stdout.strip():
         say(f"refused: {ours} holds a merge commit since {base[:8]}; replay it by hand")
         return 2
@@ -130,11 +140,15 @@ def replay(root, mine, identity, ours, old_head, stamp, back, say):
 
 def main(argv=None):
     args = sys.argv[1:] if argv is None else argv
+    to = None
+    if "--to" in args[:-1]:
+        at = args.index("--to")
+        to, args = args[at + 1], args[:at] + args[at + 2:]
     if args not in ([], ["--dry"], ["--again"]):
         print(__doc__)
         return 2
     try:
-        return sync(dry=args == ["--dry"], again=args == ["--again"])
+        return sync(dry=args == ["--dry"], again=args == ["--again"], to=to)
     except RuntimeError as e:
         print(e)
         return 1
