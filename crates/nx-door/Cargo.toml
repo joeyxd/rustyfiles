@@ -1,4 +1,4 @@
-# nx: Nitro's door, the part that looks (Nitro Flow and Max ask it for his files without the window). No GPUI here: its tests run in minutes.
+# nx: Nitro's door, the part that looks and the part that does (Nitro Flow and Max ask it for his files without the window). No GPUI here: its tests run in minutes.
 [package]
 name = "nx-door"
 version.workspace = true
@@ -14,5 +14,6 @@ serde.workspace = true
 serde_json.workspace = true
 parking_lot.workspace = true
 log.workspace = true
+anyhow.workspace = true
 base64 = "0.22"
 image = { workspace = true, features = ["png", "jpeg"] }

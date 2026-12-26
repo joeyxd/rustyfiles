@@ -1,12 +1,15 @@
-//! nx: The verbs of the control door that LOOK: places, look, inside, find, picture, details, changes. The contract is Nitro's
-//! `product/flow/explorer/DOOR.md`. Looking never touches a file and never waits for the window: a verb runs on a thread of the
-//! door's own, beside the client's, so that a disk that does not answer costs its budget and no more.
+//! nx: The verbs of the control door that LOOK: places, look, inside, find, picture, details, changes; and those that DO (`acts`): copy,
+//! move, bin, rename, new_folder, undo of a job, jobs, answer, job. The contract is Nitro's `product/flow/explorer/DOOR.md`. Looking
+//! never touches a file and never waits for the window: a verb runs on a thread of the door's own, beside the client's, so that a disk
+//! that does not answer costs its budget and no more.
 #![cfg(windows)]
 
+mod acts;
 mod changes;
 mod details;
 mod gate;
 mod item;
+mod jobs;
 mod kind;
 mod look;
 mod pages;
@@ -18,7 +21,7 @@ mod testing;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, sync_channel};
 use std::time::{Duration, Instant};
@@ -28,6 +31,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use gate::Gate;
+pub use jobs::{Back, By, Do, Fit, Hands, LetGo, NOBODY, Pair, Record, Said, Start, State, What, WindowAsk, WindowJob, Work};
 
 /// What only the running Explorer knows. Called on the door's threads, never on the window's.
 pub trait Sources: Send + Sync + 'static {
@@ -54,6 +58,10 @@ pub enum Code {
     Busy,
     OnlineOnly,
     BadRequest,
+    Changed,
+    Exists,
+    BadName,
+    InsideItself,
 }
 
 /// An answer that is not one: a sentence for a person, a code for a program.
@@ -61,10 +69,28 @@ pub enum Code {
 pub struct Fail {
     pub code: Code,
     pub error: String,
+    /// More fields of the answer (`changed` names the things).
+    pub more: Option<Value>,
 }
 
 pub(crate) fn fail(code: Code, error: impl Into<String>) -> Fail {
-    Fail { code, error: error.into() }
+    Fail { code, error: error.into(), more: None }
+}
+
+fn render(answer: Answer) -> String {
+    match answer {
+        Ok(mut reply) => {
+            reply["ok"] = json!(true);
+            reply.to_string()
+        }
+        Err(Fail { code, error, more }) => {
+            let mut reply = json!({"ok": false, "error": error, "code": code});
+            if let (Some(Value::Object(more)), Some(reply)) = (more, reply.as_object_mut()) {
+                reply.extend(more);
+            }
+            reply.to_string()
+        }
+    }
 }
 
 type Answer = Result<Value, Fail>;
@@ -129,6 +155,8 @@ pub struct Door {
     waits: Gate,
     decodes: Gate,
     budgets: Budgets,
+    jobs: Arc<jobs::Table>,
+    hands: OnceLock<Arc<dyn Hands>>,
 }
 
 impl Door {
@@ -138,7 +166,41 @@ impl Door {
 
     fn with_budgets(sources: impl Sources, budgets: Budgets) -> Arc<Self> {
         let (looks, waits, decodes) = (Gate::new(LOOKS), Gate::new(WAITS), Gate::new(DECODES));
-        Arc::new(Self { sources: Box::new(sources), pages: Arc::default(), drives: Arc::default(), looks, waits, decodes, budgets })
+        Arc::new(Self {
+            sources: Box::new(sources), pages: Arc::default(), drives: Arc::default(), looks, waits, decodes, budgets, jobs: Arc::default(),
+            hands: OnceLock::new(),
+        })
+    }
+
+    /// What the running Explorer does for the acts. Until it is given, an act answers `busy`.
+    pub fn attach(&self, hands: Arc<dyn Hands>) {
+        let _ = self.hands.set(hands);
+    }
+
+    /// The Status Center's list, each time it changes (its own operations and the door's: `jobs` reads this copy).
+    pub fn window_jobs(&self, list: Vec<WindowJob>) {
+        self.jobs.window_jobs(list);
+    }
+
+    /// The copies and moves an earlier run left unfinished (`fastcopy::interrupted`).
+    pub fn cut(&self, list: Vec<rf_win::fastcopy::Interrupted>) {
+        self.jobs.cut(list);
+    }
+
+    /// For tests: the door's clock (of "Nobody listening") goes on at once.
+    #[doc(hidden)]
+    pub fn skip_time(&self, by: Duration) {
+        self.jobs.skip(by);
+    }
+
+    fn act(self: &Arc<Self>, line: &str, deadline: Instant, gone: &dyn Fn() -> bool) -> Answer {
+        let Some(hands) = self.hands.get() else { return Err(fail(Code::Busy, "Nitro Explorer cannot act yet")) };
+        let act = serde_json::from_str(line).map_err(|e| fail(Code::BadRequest, format!("Invalid control request: {e}")))?;
+        // (holds in a debug build and in the tests; the release build aborts on a panic, so the acts are written not to)
+        catch_unwind(AssertUnwindSafe(|| acts::run(self, hands, act, deadline, gone))).unwrap_or_else(|_| {
+            log::error!("control door: an act panicked");
+            Err(fail(Code::Denied, "The act failed inside the Explorer"))
+        })
     }
 
     /// The reply to one line of the pipe, or `None` when the line asks for none of these verbs. Blocks the client's own thread, never
@@ -149,6 +211,12 @@ impl Door {
             cmd: String,
         }
         let verb = serde_json::from_str::<Verb>(line).ok()?.cmd;
+        // (`undo` with no `job` is the old verb, for icons and windows)
+        let doing = acts::VERBS.contains(&verb.as_str())
+            || verb == "undo" && serde_json::from_str::<Value>(line).is_ok_and(|v| v.get("job").is_some());
+        if doing {
+            return Some(render(self.act(line, deadline, gone)));
+        }
         if !VERBS.contains(&verb.as_str()) {
             return None;
         }
@@ -156,13 +224,7 @@ impl Door {
             Ok(ask) => self.timed(ask, deadline, gone),
             Err(e) => Err(fail(Code::BadRequest, format!("Invalid control request: {e}"))),
         };
-        Some(match answer {
-            Ok(mut reply) => {
-                reply["ok"] = json!(true);
-                reply.to_string()
-            }
-            Err(Fail { code, error }) => json!({"ok": false, "error": error, "code": code}).to_string(),
-        })
+        Some(render(answer))
     }
 
     /// Runs the verb on a thread of its own and walks away from it when its time is over. Its place among the looks is free again only

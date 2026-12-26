@@ -101,4 +101,6 @@ All new functionality follows these principles:
 | `crates/rf-win/src/thumbs.rs` | `picture_for_door`: a file's own picture for the door, without a foreign thumbnail DLL for a common picture |
 | `crates/rf-win/src/drives.rs` | `kind_of` is visible to the door |
 | `crates/rf-app/src/folder_history.rs` | `latest` is visible to the crate: the door's `places` asks it for the last folders |
-| `Cargo.toml`, `crates/rf-app/Cargo.toml` | Our crate `crates/nx-door` (the control door's verbs that look) |
+| `Cargo.toml`, `crates/rf-app/Cargo.toml` | Our crate `crates/nx-door` (the control door's verbs that look and those that do) |
+| `crates/rf-app/src/status_center.rs` | The door's jobs (`nx_jobs.rs`): `start_tracked` lets a job of the door put its own questions in its tracker (`nx_jobs::fit`), and `Ops::nx_jobs` lists every operation for `jobs` |
+| `crates/rf-app/src/undo.rs` | `nx_records`, `nx_take`: the door reads the one undo list and takes one job's record out of it wherever it is, as `forget_organized` does |

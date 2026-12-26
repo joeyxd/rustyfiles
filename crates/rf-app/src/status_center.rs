@@ -510,6 +510,23 @@ impl Ops {
             self.toggle(owner, cx);
         }
     }
+
+    /// nx: every operation as Nitro's door lists it in `jobs` (DOOR.md 4.3), read each time the list changes.
+    pub(crate) fn nx_jobs(&self) -> Vec<nx_door::WindowJob> {
+        use nx_door::State as S;
+        self.ops.iter().map(|o| nx_door::WindowJob {
+            op: o.id, title: o.title.clone(), done: o.done, total: o.total, bytes: o.bytes.get(),
+            state: match &o.phase {
+                OpPhase::Running if o.paused.load(Ordering::Relaxed) => S::Paused,
+                OpPhase::Running if o.question.is_some() || o.asking.load(Ordering::Relaxed) => S::Asks,
+                OpPhase::Running => S::Going,
+                OpPhase::Done => S::Done,
+                OpPhase::Cancelled => S::Stopped,
+                OpPhase::Failed(_) => S::Failed,
+            },
+            error: if let OpPhase::Failed(why) = &o.phase { Some(why.clone()) } else { None },
+        }).collect()
+    }
 }
 
 /// What the Status Center button's ring and pulse are drawn from.
@@ -801,6 +818,7 @@ fn start_tracked(
     tracker.retitle = Some(Box::new(move |title| {
         let _ = ttx.unbounded_send(Ev::Title(title));
     }));
+    crate::nx_jobs::fit(id, &mut tracker); // nx: a job of Nitro's door asks at the door first (DOOR.md 4.4)
     let tracker = Arc::new(tracker);
     std::thread::Builder::new()
         .name("rf-op".into())

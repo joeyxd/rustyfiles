@@ -35,8 +35,8 @@ impl Temp {
     }
 
     fn files(&self) -> (PathBuf, PathBuf) {
-        let src = self.0.join("a/x");
-        let dst = self.0.join("out/x");
+        let src = self.0.join("a").join("x");
+        let dst = self.0.join("out").join("x");
         fs::write(&src, b"new content").unwrap();
         fs::write(&dst, b"original").unwrap();
         (src, dst)
@@ -45,7 +45,7 @@ impl Temp {
 
 impl Drop for Temp {
     fn drop(&mut self) {
-        let dst = self.0.join("out/x");
+        let dst = self.0.join("out").join("x");
         if let Ok(m) = dst.metadata() && m.permissions().readonly() {
             let mut attrs = m.permissions();
             attrs.set_readonly(false);
@@ -206,7 +206,7 @@ fn vanished_drop_and_locked_source() {
 fn two_sources_with_the_same_name() {
     let temp = Temp::new();
     let (src, dst) = temp.files();
-    let b = temp.0.join("b/x");
+    let b = temp.0.join("b").join("x");
     fs::write(&b, b"second").unwrap();
     let t = Arc::new(worker(&temp));
     let dir = dst.parent().unwrap();
@@ -234,7 +234,7 @@ fn no_bin_requires_an_explicit_path_and_cancel_in_the_gap_rolls_back() {
         plain.keep = Some(Arc::new(keep));
         assert!(swap(&plain, &dst, |_| panic!("unapproved")).is_err());
         assert_eq!(fs::read(&dst).unwrap(), b"original");
-        plain.keep.as_ref().unwrap().without_bin.lock().unwrap().insert(dst.clone());
+        plain.keep.as_ref().unwrap().without_bin.lock().unwrap().insert(dst.clone(), seen(&dst));
         swap(&plain, &dst, |replace| {
             assert!(replace);
             fs::write(&dst, b"approved")?;
@@ -256,7 +256,7 @@ fn no_bin_requires_an_explicit_path_and_cancel_in_the_gap_rolls_back() {
 #[test]
 fn two_thousand_in_one_move() {
     let temp = Temp::new();
-    let (src, dst) = (temp.0.join("a"), temp.0.join("out/a"));
+    let (src, dst) = (temp.0.join("a"), temp.0.join("out").join("a"));
     fs::create_dir(&dst).unwrap();
     for i in 0..2000u32 {
         fs::write(src.join(i.to_string()), i.to_le_bytes()).unwrap();
@@ -333,7 +333,8 @@ fn resume_replaces_only_through_the_bin() {
     let r = crate::fastcopy::resume(&journal, t.clone());
     let new = fs::read(&dst);
     restore(&t);
-    assert!(r.unwrap());
+    let stayed = t.keep.as_ref().unwrap().stayed.lock().unwrap().clone();
+    assert!(matches!(r, Ok(true)), "{r:?}, stayed {stayed:?}, there {new:?}, failures {:?}", t.failures.lock().unwrap());
     assert_eq!(new.unwrap(), b"new content");
     assert_eq!(pairs(&t).len(), 1);
     assert_eq!(fs::read(dst).unwrap(), b"original");
@@ -345,7 +346,7 @@ fn the_shells_part_is_asked_about_once_and_the_rest_goes_on() {
     for (kind, yes) in [(Copy, false), (Move, false), (Copy, true), (Move, true)] {
         let temp = Temp::new();
         let (taken, dst) = temp.files(); // out/x is there already
-        let free: Vec<_> = (0..3).map(|i| temp.0.join(format!("a/free-{i}"))).collect();
+        let free: Vec<_> = (0..3).map(|i| temp.0.join("a").join(format!("free-{i}"))).collect();
         for p in &free {
             fs::write(p, b"free").unwrap();
         }
@@ -429,11 +430,15 @@ fn one_yes_without_the_bin_is_one_replace() {
     let (_, dst) = temp.files();
     let mut t = worker(&temp);
     Arc::get_mut(t.keep.as_mut().unwrap()).unwrap().bin_max = Some(1);
-    t.keep.as_ref().unwrap().without_bin.lock().unwrap().insert(dst.clone());
+    let yes = || t.keep.as_ref().unwrap().without_bin.lock().unwrap().insert(dst.clone(), seen(&dst));
+    yes();
     let put = |bytes: &'static [u8]| { let dst = dst.clone(); move |replace: bool| { assert!(replace); fs::write(&dst, bytes).unwrap(); Ok(()) } };
     swap(&t, &dst, put(b"first")).unwrap();
     assert!(swap(&t, &dst, |_| panic!("the second must not take the place of the first")).is_err());
     assert_eq!(fs::read(&dst).unwrap(), b"first");
+    yes();
+    fs::write(&dst, b"saved after the yes").unwrap();
+    assert!(swap(&t, &dst, |_| panic!("the yes was for the file he saw")).is_err());
     assert!(pairs(&t).is_empty());
 }
 
@@ -453,8 +458,8 @@ fn a_locked_source_is_named_and_a_new_capital_is_a_rename() {
     }
     assert!(crate::fileops::rename_tracked(&src, "Held", t.clone()).unwrap());
     assert_eq!(fs::read_dir(temp.0.join("a")).unwrap().next().unwrap().unwrap().file_name(), "Held");
-    fs::write(temp.0.join("a/other"), b"").unwrap();
-    assert!(crate::fileops::rename_tracked(&temp.0.join("a/Held"), "OTHER", t).is_err(), "a name that is taken, in any capitals");
+    fs::write(temp.0.join("a").join("other"), b"").unwrap();
+    assert!(crate::fileops::rename_tracked(&temp.0.join("a").join("Held"), "OTHER", t).is_err(), "a name that is taken, in any capitals");
 }
 
 #[test]
@@ -468,5 +473,5 @@ fn a_cut_copy_asks_once_where_the_bin_will_not_take_the_half_file() {
     resume_over(&t, std::slice::from_ref(&far));
     resume_over(&t, &[]);
     assert_eq!(*asked.lock().unwrap(), [(Question::ForGood, vec![far.clone()])]);
-    assert!(t.keep.as_ref().unwrap().without_bin.lock().unwrap().contains(&far));
+    assert!(t.keep.as_ref().unwrap().without_bin.lock().unwrap().contains_key(&far));
 }

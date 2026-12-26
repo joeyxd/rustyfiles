@@ -256,6 +256,33 @@ pub fn forget_organized(token: u64) -> bool {
     true
 }
 
+// nx: Nitro's door (DOOR.md 4.5) reads the one list, and takes the record of one of its jobs out of it wherever it is, as
+// `forget_organized` does: its undo then runs at the door. Not into redo: Ctrl+Y would act on whatever has those names by then.
+pub fn nx_records<R>(read: impl FnOnce(&[UndoOp]) -> R) -> R {
+    let h = HISTORY.lock();
+    read(if h.pending.is_some() { &[] } else { &h.undo })
+}
+
+pub fn nx_take(is: impl Fn(&UndoOp) -> bool) -> bool {
+    let mut h = HISTORY.lock();
+    let Some(i) = h.undo.iter().rposition(is).filter(|_| h.pending.is_none()) else { return false };
+    h.undo.remove(i);
+    true
+}
+
+#[cfg(test)]
+mod nx_tests {
+    use super::{HISTORY, PathBuf, UndoOp, nx_take, push};
+
+    #[test]
+    fn what_the_door_took_back_is_not_done_again_by_ctrl_y() {
+        let mine = |op: &UndoOp| matches!(op, UndoOp::Created { path } if path.ends_with("nx-taken-by-the-door"));
+        push(UndoOp::Created { path: PathBuf::from(r"C:\rf-test-card\nx-taken-by-the-door") });
+        assert!(nx_take(mine) && !nx_take(mine));
+        assert!(!HISTORY.lock().redo.iter().any(mine));
+    }
+}
+
 /// (where an item is, where it goes) pairs by the folder they go to, with the new name of each item that does not go there under
 /// the one it has now. WHY (issue 5266): "Keep both" and "Copy as…" name the arriving item, and a transfer told only the folder
 /// left that name on it.

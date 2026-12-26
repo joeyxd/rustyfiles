@@ -14,13 +14,21 @@ pub enum Question {
 pub type Ask = Arc<dyn Fn(Question, &[PathBuf]) -> bool + Send + Sync>;
 pub type Pair = (PathBuf, PathBuf);
 
+/// A file's size and time when he was asked about it.
+pub type Seen = (u64, Option<std::time::SystemTime>);
+
+pub fn seen(path: &Path) -> Seen {
+    std::fs::symlink_metadata(path).map_or((0, None), |m| (m.len(), m.modified().ok()))
+}
+
 #[derive(Default)]
 pub struct Keep {
     #[cfg(test)]
     bin_dir: Option<PathBuf>,
     /// The places he chose to replace knowing that the old file cannot be kept (`can_keep` said no). It is filled while the job runs,
-    /// when the question about names is answered, and each yes is used up by one replace. Empty on resume.
-    pub without_bin: Mutex<std::collections::HashSet<PathBuf>>,
+    /// when the question about names is answered, with each file as it was then (`seen`), and each yes is used up by one replace. Empty on
+    /// resume.
+    pub without_bin: Mutex<std::collections::HashMap<PathBuf, Seen>>,
     pub replaced: Mutex<Vec<Pair>>,
     /// What was left where it was, and the question the caller said no to; None where it could not be done (the place was taken and
     /// the file in it could not be kept, the file is in use, a folder arrived in part). The rest of the job is done, so a transfer
@@ -92,7 +100,7 @@ pub(crate) fn resume_over(t: &Tracker, late: &[PathBuf]) {
     let Some(keep) = &t.keep else { return };
     let lost: Vec<PathBuf> = late.iter().zip(can_keep_all(late)).filter(|(_, kept)| !kept).map(|(p, _)| p.clone()).collect();
     if !lost.is_empty() && t.before_windows.is_some() && ask(t, Question::ForGood, &lost) {
-        keep.without_bin.lock().unwrap().extend(lost);
+        keep.without_bin.lock().unwrap().extend(lost.into_iter().map(|p| { let s = seen(&p); (p, s) }));
     }
 }
 
@@ -177,8 +185,9 @@ pub(crate) fn swap(t: &Tracker, dst: &Path, install: impl FnOnce(bool) -> Result
     #[cfg(not(test))]
     let simulated = false;
     if !simulated && !can_keep(dst) || !keep.reserve(dst, size) {
-        // (one yes is one replace: a second file of the same name must not take the place of the first)
-        return if keep.without_bin.lock().unwrap().remove(dst) { install(true) } else { Err(refused()) };
+        // (one yes is one replace: a second file of the same name must not take the place of the first, nor the first of a newer one)
+        let yes = keep.without_bin.lock().unwrap().remove(dst);
+        return if yes.is_some_and(|was| was == seen(dst)) { install(true) } else { Err(refused()) };
     }
 
     // A separate tracker keeps delete results out of the transfer's undo list.
@@ -220,17 +229,44 @@ pub(crate) fn swap(t: &Tracker, dst: &Path, install: impl FnOnce(bool) -> Result
 
 // restore_moved checks for a taken name then uses std::fs::rename, which can
 // overwrite a racing writer on Windows. Rollback must never take that chance.
-fn put_back((old, saved): &Pair) -> bool {
+fn put_back(pair: &Pair) -> bool {
+    let ok = out_of_bin(pair);
+    if ok && crate::recycle::in_bin(&pair.1) {
+        crate::fastrecycle::notify_bin();
+    }
+    ok
+}
+
+fn out_of_bin((old, saved): &Pair) -> bool {
     if crate::fileops::rename_no_replace(saved, old).is_err() {
         return false;
     }
     if let Some(name) = saved.file_name().and_then(|s| s.to_str()).and_then(|s| s.strip_prefix("$R")) {
         let _ = std::fs::remove_file(saved.with_file_name(format!("$I{name}")));
     }
-    if crate::recycle::in_bin(saved) {
+    true
+}
+
+/// `recycle::restore_moved` for the door's undo, never over a file that took the place in the meantime.
+pub fn give_back(pairs: &[Pair], cancel: &dyn Fn() -> bool) -> crate::recycle::Restored {
+    let mut out = crate::recycle::Restored::default();
+    for pair in pairs {
+        if cancel() {
+            break;
+        }
+        if pair.1.symlink_metadata().is_err() {
+            out.gone += 1;
+            continue;
+        }
+        if let Some(dir) = pair.0.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if out_of_bin(pair) { &mut out.done } else { &mut out.taken }.push(pair.clone());
+    }
+    if !out.done.is_empty() {
         crate::fastrecycle::notify_bin();
     }
-    true
+    out
 }
 
 #[cfg(test)]

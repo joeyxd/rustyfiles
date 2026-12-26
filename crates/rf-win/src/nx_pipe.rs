@@ -23,8 +23,10 @@ use windows::core::{HRESULT, PCWSTR};
 
 use crate::wide::wide;
 
-const LIMIT: usize = 64 * 1024;
-const TOO_LONG: &str = r#"{"ok":false,"error":"Request exceeds 64 KiB"}"#;
+/// The longest request (DOOR.md 4.1: an act of 20,000 things); the pipe's own buffers stay small, a long line just takes more reads.
+const LIMIT: usize = 4 * 1024 * 1024;
+const BUFFER: u32 = 64 * 1024;
+const TOO_LONG: &str = r#"{"ok":false,"error":"Request exceeds 4 MiB","code":"bad_request"}"#;
 const PIPE_ENV: &str = "NITRO_EXPLORER_CONTROL_PIPE";
 const POLL: Duration = Duration::from_millis(10);
 const CLIENT_LIMIT: Duration = Duration::from_secs(10);
@@ -77,7 +79,7 @@ fn listener(name: &[u16], sd: &Descriptor, first: bool) -> Option<File> {
     let access = if first { PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE } else { PIPE_ACCESS_DUPLEX };
     let pipe = unsafe {
         CreateNamedPipeW(PCWSTR(name.as_ptr()), access, PIPE_TYPE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-            PIPE_UNLIMITED_INSTANCES, LIMIT as u32, LIMIT as u32 + 2, 0, Some(&attrs))
+            PIPE_UNLIMITED_INSTANCES, BUFFER, BUFFER + 2, 0, Some(&attrs))
     };
     (!pipe.is_invalid()).then(|| unsafe { File::from_raw_handle(pipe.0) })
 }
@@ -290,7 +292,7 @@ mod tests {
     }
 
     #[test]
-    fn the_limit_allows_exactly_64_kib() {
+    fn the_limit_allows_exactly_4_mib() {
         let name = test_name();
         assert!(serve_at(&name, CLIENT_LIMIT, |line, _| {
             assert_eq!(line.len(), LIMIT);

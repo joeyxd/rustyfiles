@@ -107,6 +107,8 @@ pub(crate) fn start(cx: &mut App) {
     }
     let (tx, mut rx) = futures::channel::mpsc::unbounded::<(String, Instant, std::sync::mpsc::Sender<String>)>();
     let door = crate::nx_door_sources::door(cx);
+    // (and those that act: their checks run on the client's thread too, and only the start crosses to the drawing loop)
+    crate::nx_jobs::attach(&door, cx);
     let served = rf_win::nx_pipe::serve_clients(move |line, client| {
         // The verbs that only look are answered here, on the client's own thread: a busy window does not slow them.
         if let Some(reply) = door.answer(&line, client.deadline, &|| client.gone()) {
