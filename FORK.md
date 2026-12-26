@@ -79,7 +79,7 @@ All new functionality follows these principles:
 |---|---|
 | `crates/rf-app/src/lib.rs` | Our modules, the smaller minimum window, `--control`, the start of the Look and the control door; `main` hands rf-settings our step of the settings load (`NX_MIGRATE`) |
 | `crates/rf-app/src/workspace.rs` | Icon tabs, the switches in the title bar, the Look's wash behind the window |
-| `crates/rf-app/src/settings.rs` | The glass values from the Look |
+| `crates/rf-app/src/settings.rs` | The glass values from the Look, and the Look in the shared colours of tooltips, inputs and dialogs (`apply_window_theme`) |
 | `crates/rf-settings/src/lib.rs` | Our settings fields, the hook that applies our defaults and keeps upstream's Dock off at every load (`NX_MIGRATE`), the Look's material (`NX_BACKDROP`): since 21 Dec upstream keeps the settings in this crate, which cannot reach rf-app |
 | `crates/rf-app/src/settings_view.rs` | The switch for age colours beside upstream's heatmap; no page, mode, card or link of upstream's desktop parts; Nitro's rows on the About page |
 | `crates/rf-app/src/settings_reset.rs` | A reset goes back to Nitro's defaults; our fields in its lists |

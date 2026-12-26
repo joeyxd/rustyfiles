@@ -261,7 +261,7 @@ pub(crate) fn start(cx: &mut App) {
                 if let Some(surface) = SURFACE_WASH.get() {
                     surface.store(map_surface(prefs.hg_surface.min(100), look), Ordering::Relaxed);
                 }
-                settings::apply_component_theme(cx);
+                settings::apply_window_theme(cx);
                 cx.refresh_windows();
             });
         }
@@ -363,7 +363,8 @@ mod tests {
 
     #[test]
     fn maps_the_boards_colours() {
-        let mut palette = Palette { address_bar_bg: Some(hexa(0x0c0910, 1.0)), ..Palette::light() };
+        let mut palette = Palette::light();
+        palette.address_bar_bg = Some(hexa(0x0c0910, 1.0));
         let look = parse(VALID.as_bytes()).unwrap();
         map_palette(&mut palette, look);
         assert_eq!(palette.address_bar_fill(), palette.content_bg, "the address bar is glass too, whatever a theme says");

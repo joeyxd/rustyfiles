@@ -253,6 +253,7 @@ pub fn apply_window_theme(cx: &mut App) {
     }
     let mut p = crate::theme::Palette::for_appearance(cx.global::<Settings>().theme, || cx.window_appearance());
     crate::themes::apply(&mut p);
+    crate::nx_look::apply_palette(&mut p); // nx: tooltips, inputs and selected text wear the Look too
     p.install(family, cx);
     // (the add-ons follow the same look: docs/addons.md)
     crate::addon_look::refresh(cx);

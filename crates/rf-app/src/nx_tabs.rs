@@ -59,7 +59,7 @@ pub(super) fn glyph(shell: Option<Arc<RenderImage>>, windows_home: bool, icon: L
         Location::Path(path) => known_folder(path).unwrap_or(icon),
         _ => icon,
     };
-    Icon::new(icon).size(px(16.)).flex_shrink_0().text_color(p.text_secondary).into_any_element()
+    Icon::new(icon).size(px(16.)).text_color(p.text_secondary).into_any_element()
 }
 
 fn tile(letter: &str, key: &str, p: &Palette) -> AnyElement {

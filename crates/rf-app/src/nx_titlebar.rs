@@ -188,7 +188,7 @@ fn button(id: &'static str, icon: L, width: f32, label: Option<&'static str>, ti
         .hover(move |style| style.bg(p.hover))
         .occlude()
         .tooltip(move |_, cx| rf_ui::tooltip::text(tip.clone(), cx))
-        .child(Icon::new(icon).size(px(16.)).flex_shrink_0())
+        .child(Icon::new(icon).size(px(16.)))
         .children(label.map(|label| div().min_w_0().truncate().child(label)))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
