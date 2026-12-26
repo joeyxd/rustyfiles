@@ -21,6 +21,9 @@ use windows::core::PCWSTR;
 use crate::engine_guard::{self as guard, Life, NoShellEngine, Op, Plan};
 use crate::shell::ensure_com;
 use crate::wide::wide;
+#[path = "nx_shell.rs"] // nx: private shell passes
+pub(crate) mod nx_shell; // nx: door
+pub use nx_shell::{rename_tracked, new_folder_tracked}; // nx: door
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Transfer {
@@ -196,6 +199,7 @@ fn transfer_through_engine(kind: Transfer, sources: &[PathBuf], dest_dir: &Path,
         })
     };
     // (a copy leaves its sources where they are, so what is left to do cannot be told from them: copies as before)
+    if tracker.before_windows.is_some() || tracker.keep.is_some() { return nx_shell::transfer_pass(kind, sources, dest_dir, tracker, run); } // nx: guard shell leftovers
     match kind {
         Transfer::Move if tracker.in_use.is_some() => quietly(sources.to_vec(), Held::Move, 0, tracker, run),
         _ => run(sources, 0, tracker),
@@ -290,7 +294,7 @@ const IN_USE_QUIET_TRIES: u64 = 3;
 /// when other items failed (one that needs administrator rights), the ones still there go once more through the engine with its own
 /// windows, as before. What is "left" is told by what still exists of the items asked for: a deleted or moved item is gone from there.
 /// `retry_extra`: flags for that last pass (a delete's question was already answered in the first one).
-fn quietly(
+pub(crate) fn quietly( // nx: test the actual retry boundary
     mut items: Vec<PathBuf>,
     held: Held,
     retry_extra: u32,
@@ -302,7 +306,7 @@ fn quietly(
     let mut quiet_tries = 0;
     loop {
         tracker.failures.lock().unwrap().clear();
-        let r = run(&items, FOF_NOERRORUI.0 as u32, tracker.clone());
+        let r = run(&items, nx_shell::quiet_flags(&tracker), tracker.clone()); // nx: suppress all first-pass UI
         let failures = std::mem::take(&mut *tracker.failures.lock().unwrap());
         if failures.is_empty() || tracker.cancel.load(Ordering::Relaxed) {
             return r;
@@ -353,6 +357,7 @@ fn quietly(
                 return Err(HeldSkipped { held, left }.into());
             }
         }
+        crate::nx_engine::require(&tracker, crate::nx_engine::Question::Admin, &left)?; // nx: worker decides
         return run(&left, retry_extra, tracker);
     }
 }
@@ -532,6 +537,7 @@ fn delete_through_engine(paths: &[PathBuf], permanent: bool, flags: u32, tracker
         })
     };
     // (to the Recycle Bin: what the bin will not take is asked about, never deleted for good on the app's own "yes", issue 3806)
+    if tracker.before_windows.is_some() { return nx_shell::delete_pass(paths, permanent, tracker, run_once); } // nx: ask outside each pass
     let run = move |paths: &[PathBuf], extra: u32, tracker: Arc<Tracker>| -> anyhow::Result<bool> {
         if permanent {
             return run_once(paths, flags | extra, tracker);
@@ -757,6 +763,8 @@ pub type Names = std::collections::HashMap<PathBuf, std::ffi::OsString>;
 /// Progress reporting for one operation. `on_progress(total, done, current_item)`;
 /// `total`/`done` are the shell's abstract work units (use done/total as a fraction).
 pub struct Tracker {
+    pub keep: Option<Arc<crate::nx_engine::Keep>>, // nx: old names for undo
+    pub before_windows: Option<crate::nx_engine::Ask>, // nx: door questions
     /// Bytes, when the engine counts them (see [`ByteProgress`]). Shared so the interface can
     /// keep a handle while the worker owns the tracker.
     pub bytes: Arc<ByteProgress>,
@@ -845,6 +853,7 @@ impl Tracker {
     pub fn new(on_progress: Box<dyn Fn(u32, u32, Option<String>) + Send + Sync>, cancel: Arc<AtomicBool>) -> Self {
         Self {
             bytes: Default::default(),
+            keep: None, before_windows: None, // nx: window defaults
             on_progress,
             cancel,
             results: Default::default(),
@@ -1081,6 +1090,7 @@ pub fn transfer_tracked(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, tr
 /// so Windows' "Are you sure?" is answered here: the user saw both, ours and then Windows' (issue 1498, after 1.1.6 had answered it
 /// only in the pass for items that need administrator rights).
 pub fn delete_tracked(paths: &[PathBuf], permanent: bool, tracker: Arc<Tracker>) -> anyhow::Result<bool> {
+    if tracker.before_windows.is_some() { return nx_shell::delete_tracked_worker(paths, permanent, tracker, too_large_for_bin); } // nx: preflight before shell
     let mut flags = if permanent { FOF_NOCONFIRMATION.0 as u32 } else { recycle_flags() };
     flags |= FOF_SILENT.0 as u32;
     delete_through_engine(paths, permanent, flags, tracker)

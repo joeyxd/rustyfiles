@@ -228,7 +228,7 @@ pub fn recycle(paths: &[PathBuf], tracker: &Arc<Tracker>) -> Vec<PathBuf> {
     // items leave the folder (Arke's Recycle Bin race, 2026-12-08: 20,000 files in 18 ms against our 27)
     let sizes: Vec<(u64, bool)> = paths.iter().map(|p| size_of_parallel(p)).collect();
     let settings = crate::organize::bin_settings(Path::new(&root));
-    let Some(already) = held_in(&bin).or_else(|| bin_size(&root)) else { return all() };
+    let Some(already) = crate::nx_engine::held(tracker, &bin, || held_in(&bin).or_else(|| bin_size(&root))) else { return all() }; // nx: counted once for a run of swaps
     if !crate::organize::bin_accepts(settings, already + sizes.iter().filter(|(_, cloud)| !cloud).map(|(size, _)| size).sum::<u64>()) {
         return all();
     }
@@ -258,7 +258,7 @@ pub fn recycle(paths: &[PathBuf], tracker: &Arc<Tracker>) -> Vec<PathBuf> {
         }
     }
     (tracker.on_progress)(paths.len() as u32, (paths.len() - rest.len()) as u32, None);
-    if rest.len() < paths.len() {
+    if rest.len() < paths.len() && crate::nx_engine::tell_bin(tracker) { // nx: once a second in a run of swaps
         notify_bin();
     }
     rest

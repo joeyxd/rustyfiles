@@ -53,6 +53,7 @@ pub mod fastcopy;
 pub mod fastdelete;
 pub mod fastrecycle;
 pub mod fileops;
+pub mod nx_engine; // nx: worker choices and replacement records
 pub mod foldersize;
 pub mod everything;
 pub mod sysparams;

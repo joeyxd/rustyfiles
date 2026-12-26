@@ -93,6 +93,10 @@ All new functionality follows these principles:
 | `crates/rf-app/src/addons_page.rs` | No add-on that stands in for Nitro's own bar, wallpaper or desktop; no switch that only its Dock reads |
 | `crates/rf-app/src/suggest.rs` | Quick setup does not offer upstream's Dock and HyperGlass; no invitation to its Discord server or to review it |
 | `crates/rf-win/src/lib.rs` | The module of our private pipe |
+| `crates/rf-win/src/lib.rs`, `nx_engine.rs`, `nx_engine_tests.rs` | Door transfer options, bin prediction, swap and rollback, worker tests |
+| `crates/rf-win/src/fastcopy.rs` | Door swaps at rename and staged copy commit, resume, space, vanished destination and shell fallback |
+| `crates/rf-win/src/fastrecycle.rs` | A run of swaps counts the bin once and tells it once a second (`nx_engine::held`, `tell_bin`); without a `Keep`, as before |
+| `crates/rf-win/src/fileops.rs`, `nx_shell.rs` | Optional tracker fields, quiet shell passes, caller decisions and tracked rename and folder creation |
 | `crates/rf-core/src/entry.rs` | `plain_letter` also knows the Spanish and Portuguese letters, so every search finds "canción" by "cancion" |
 | `crates/rf-win/src/thumbs.rs` | `picture_for_door`: a file's own picture for the door, without a foreign thumbnail DLL for a common picture |
 | `crates/rf-win/src/drives.rs` | `kind_of` is visible to the door |

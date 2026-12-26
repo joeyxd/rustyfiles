@@ -724,18 +724,20 @@ fn run_job(j: &Job, run: &Run) -> windows::core::Result<()> {
 fn run_job_inner(j: &Job, run: &Run) -> windows::core::Result<()> {
     match j.op {
         Op::Rename => {
-            let r = move_into_place(&j.src, &j.dst, j.replace);
+            let r = if j.replace && run.tracker.keep.is_some() { // nx: same-volume swap
+                crate::nx_engine::swap(run.tracker, &j.dst, |replace| move_into_place(&j.src, &j.dst, replace)) // nx: no clobber
+            } else { move_into_place(&j.src, &j.dst, j.replace) }; // nx: plain rename
             run.add(j.size, Some(&j.src));
             r
         }
         Op::Copy if j.replace => {
             let tmp = part_name(&j.dst, &run.tag);
-            if !j.resume {
+            if !j.resume && run.tracker.keep.is_none() { // nx: a pre-existing part may be somebody else's
                 let _ = std::fs::remove_file(&tmp);
             }
             copy_or_resume(j, &tmp, run)?;
             drop_wsl_zone(&tmp);
-            move_into_place(&tmp, &j.dst, true).inspect_err(|_| {
+            crate::nx_engine::swap(run.tracker, &j.dst, |replace| move_into_place(&tmp, &j.dst, replace)).inspect_err(|_| { // nx: only after staging
                 let _ = std::fs::remove_file(&tmp);
             })
         }
@@ -773,6 +775,7 @@ fn execute(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, tracker: &Track
             None => return (Outcome { cancelled: true, ..Default::default() }, None),
         }
     }
+    if tracker.keep.is_some() { p.replaced = 0; } // nx: bin entries still occupy space
     let need = p.jobs.iter().filter(|j| j.op == Op::Copy).map(|j| j.size).sum::<u64>().saturating_sub(p.replaced);
     let ask = |free| tracker.no_room.as_ref().map_or(NoRoom::Anyway, |ask| ask(dest_dir, need, free));
     if !settle_room(|| short_of_room(need, sources, dest_dir), ask) {
@@ -936,10 +939,11 @@ pub fn transfer(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, tracker: A
     // A folder into itself or one of its own subfolders is refused here, before the destination is made or a byte is read (issue 3283):
     // the plan below only compared names, and what it let through reached an engine that walks what it has just written.
     crate::fileops::refuse_into_own_folder(sources, dest_dir)?;
+    if tracker.keep.is_some() || tracker.before_windows.is_some() { anyhow::ensure!(dest_dir.is_dir(), "destination gone"); } // nx: refuse vanished drops
     // A destination that is gone is made again: Undo of a move that merged folders moves files back into the source folder the
     // merge removed once it was empty (issue 1632: "Undo fails after a folder-merge Move"). Nothing else asks for a folder that
     // does not exist; one the user cannot write to still fails below, as before.
-    if !dest_dir.exists() && local_fs(dest_dir) {
+    if tracker.keep.is_none() && tracker.before_windows.is_none() && !dest_dir.exists() && local_fs(dest_dir) { // nx: only window undo recreates
         let _ = std::fs::create_dir_all(dest_dir);
     }
     // pasting where the items already are ("x - Copy"), and anything not on a plain file
@@ -977,6 +981,7 @@ pub fn transfer(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, tracker: A
 /// what was moved.
 fn finish(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, tracker: &Arc<Tracker>, out: Outcome) -> anyhow::Result<bool> {
     tracker.results.lock().unwrap().extend(out.undo.iter().cloned());
+    crate::nx_engine::swaps_done(tracker); // nx: the bin hears of the last ones
     if out.cancelled || tracker.cancel.load(Ordering::Relaxed) {
         return Ok(false);
     }
@@ -1049,6 +1054,8 @@ fn leftover_tracker(main: &Arc<Tracker>) -> Arc<Tracker> {
     let to = main.clone();
     let mut t = Tracker::new(Box::new(move |total, done, name| (to.on_progress)(total, done, name)), main.cancel.clone());
     t.paused = main.paused.clone();
+    t.keep = main.keep.clone(); // nx: protect shell leftovers too
+    t.before_windows = main.before_windows.clone(); // nx: ask before fallback
     *t.names.get_mut().unwrap() = main.names.lock().unwrap().clone();
     Arc::new(t)
 }
@@ -1234,6 +1241,7 @@ pub fn resume(journal: &Path, tracker: Arc<Tracker>) -> anyhow::Result<bool> {
     let tag = journal.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let mut p = Plan::default();
     let mut finished: HashSet<usize> = HashSet::new();
+    if tracker.keep.is_some() || tracker.before_windows.is_some() { anyhow::ensure!(l.info.dest.is_dir(), "destination gone"); } // nx: resume
     let mut jobs: Vec<Job> = Vec::new();
     for r in &l.records {
         match (r[0].as_str(), r.len()) {
@@ -1271,14 +1279,20 @@ pub fn resume(journal: &Path, tracker: Arc<Tracker>) -> anyhow::Result<bool> {
             Op::Copy => {
                 let tmp = part_name(&j.dst, &tag);
                 if !src_there {
-                    let _ = std::fs::remove_file(&tmp);
+                    if tracker.keep.is_none() || j.replace { let _ = std::fs::remove_file(&tmp); } // nx: only a staged replace owns a part
                     continue; // a move that already deleted it: its copy checked out then
                 }
                 if dst_there && finished.contains(&i) {
-                    let _ = std::fs::remove_file(&tmp);
+                    if tracker.keep.is_none() || j.replace { let _ = std::fs::remove_file(&tmp); } // nx: only a staged replace owns a part
                     already.push((j.src.clone(), j.dst.clone()));
                     continue;
                 }
+                if tracker.keep.is_some() && !j.replace && dst_there { // nx: a partial may be somebody else's now
+                    j.replace = true; // nx: stage a fresh copy
+                    index.push(i); // nx: preserve the original job index
+                    p.jobs.push(j); // nx: no restart into an unknown file
+                    continue; // nx: never remove an unrelated part
+                } // nx: resume
                 if copies_restartably(true, j.size, &j.src, &j.dst) && (if j.replace { std::fs::symlink_metadata(&tmp).is_ok() } else { dst_there }) {
                     // a restartable copy cut off mid-way: it carries on where it stopped
                     j.resume = true;
