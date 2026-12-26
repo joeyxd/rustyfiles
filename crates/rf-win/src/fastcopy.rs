@@ -1242,6 +1242,7 @@ pub fn resume(journal: &Path, tracker: Arc<Tracker>) -> anyhow::Result<bool> {
     let mut p = Plan::default();
     let mut finished: HashSet<usize> = HashSet::new();
     if tracker.keep.is_some() || tracker.before_windows.is_some() { anyhow::ensure!(l.info.dest.is_dir(), "destination gone"); } // nx: resume
+    let mut late: Vec<PathBuf> = Vec::new(); // nx: places with a file no plan foresaw
     let mut jobs: Vec<Job> = Vec::new();
     for r in &l.records {
         match (r[0].as_str(), r.len()) {
@@ -1289,6 +1290,7 @@ pub fn resume(journal: &Path, tracker: Arc<Tracker>) -> anyhow::Result<bool> {
                 }
                 if tracker.keep.is_some() && !j.replace && dst_there { // nx: a partial may be somebody else's now
                     j.replace = true; // nx: stage a fresh copy
+                    late.push(j.dst.clone()); // nx: asked about below where the bin will not take it
                     index.push(i); // nx: preserve the original job index
                     p.jobs.push(j); // nx: no restart into an unknown file
                     continue; // nx: never remove an unrelated part
@@ -1313,6 +1315,7 @@ pub fn resume(journal: &Path, tracker: Arc<Tracker>) -> anyhow::Result<bool> {
             }
         }
     }
+    crate::nx_engine::resume_over(&tracker, &late); // nx
     // a clean journal (no torn tail) to go on recording into
     let w = crate::journal::rewrite(journal, &l.records)?;
     let jr = Jr { w: Mutex::new((w, Instant::now())), path: journal.to_path_buf() };

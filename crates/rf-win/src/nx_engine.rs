@@ -18,15 +18,20 @@ pub type Pair = (PathBuf, PathBuf);
 pub struct Keep {
     #[cfg(test)]
     bin_dir: Option<PathBuf>,
-    /// Only paths explicitly approved as kept:false in the exists question.
-    /// Leave empty on resume. A newly refused item stays put.
-    pub without_bin: std::collections::HashSet<PathBuf>,
+    /// The places he chose to replace knowing that the old file cannot be kept (`can_keep` said no). It is filled while the job runs,
+    /// when the question about names is answered, and each yes is used up by one replace. Empty on resume.
+    pub without_bin: Mutex<std::collections::HashSet<PathBuf>>,
     pub replaced: Mutex<Vec<Pair>>,
-    /// What the shell's pass left where it was: the question the caller said no to, or None where the place was taken and the
-    /// file in it could not be kept. The rest of the job is done, so a transfer answers Ok(false) with this list, never an error.
+    /// What was left where it was, and the question the caller said no to; None where it could not be done (the place was taken and
+    /// the file in it could not be kept, the file is in use, a folder arrived in part). The rest of the job is done, so a transfer
+    /// answers Ok(false) with this list, never an error.
     pub stayed: Mutex<Vec<(PathBuf, Option<Question>)>>,
     /// The bytes in each bin and until when that count is good (see `held`).
     held: Mutex<std::collections::HashMap<PathBuf, (u64, Instant)>>,
+    /// The bytes this job has put in the bin of each drive (see `reserve`).
+    mine: Mutex<std::collections::HashMap<PathBuf, u64>>,
+    #[cfg(test)]
+    bin_max: Option<u64>,
     /// When the bin's windows and icon were last told.
     told: Mutex<Option<Instant>>,
     #[cfg(test)]
@@ -45,6 +50,50 @@ pub fn can_keep(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && !crate::fastcopy::is_reparse(&m)
         && !crate::recycle::in_bin(path) && crate::organize::on_fixed_drive(path)
         && crate::organize::bin_accepts(crate::organize::bin_settings(path), m.len()))
+}
+
+/// `can_keep` for all the files one job would replace, in order: together they must fit in the bin too, or Windows would drop the first
+/// ones to take the last. This is the `kept` of each clash.
+pub fn can_keep_all(paths: &[PathBuf]) -> Vec<bool> {
+    let keep = Keep::default();
+    paths.iter().map(|p| can_keep(p) && p.metadata().is_ok_and(|m| keep.reserve(p, m.len()))).collect()
+}
+
+impl Keep {
+    /// Room for `size` more bytes of this job in the bin, counted before the file goes. What others put there does not count: Windows
+    /// makes room for a new item by dropping its oldest, but a job must never drop what it has just kept itself.
+    fn reserve(&self, path: &Path, size: u64) -> bool {
+        #[allow(unused_mut)]
+        let mut settings = crate::organize::bin_settings(path);
+        #[cfg(test)]
+        if self.bin_max.is_some() {
+            settings.max_bytes = self.bin_max;
+        }
+        let Some(root) = path.ancestors().last() else { return false };
+        let mut mine = self.mine.lock().unwrap();
+        let sum = mine.entry(root.to_owned()).or_default();
+        let fits = crate::organize::bin_accepts(settings, *sum + size);
+        if fits {
+            *sum += size;
+        }
+        fits
+    }
+
+    fn give_back(&self, path: &Path, size: u64) {
+        if let Some(root) = path.ancestors().last() && let Some(sum) = self.mine.lock().unwrap().get_mut(root) {
+            *sum = sum.saturating_sub(size);
+        }
+    }
+}
+
+/// A cut job goes on: `late` are the places with a file no plan foresaw, a half-copied one as a rule. Where the bin will not take it, it
+/// is asked about once, as a delete for good; with a no it stays, and so does what was to come there.
+pub(crate) fn resume_over(t: &Tracker, late: &[PathBuf]) {
+    let Some(keep) = &t.keep else { return };
+    let lost: Vec<PathBuf> = late.iter().zip(can_keep_all(late)).filter(|(_, kept)| !kept).map(|(p, _)| p.clone()).collect();
+    if !lost.is_empty() && t.before_windows.is_some() && ask(t, Question::ForGood, &lost) {
+        keep.without_bin.lock().unwrap().extend(lost);
+    }
 }
 
 pub(crate) fn ask(t: &Tracker, kind: Question, paths: &[PathBuf]) -> bool {
@@ -127,8 +176,9 @@ pub(crate) fn swap(t: &Tracker, dst: &Path, install: impl FnOnce(bool) -> Result
     let simulated = fixture.is_some();
     #[cfg(not(test))]
     let simulated = false;
-    if !simulated && !can_keep(dst) {
-        return if keep.without_bin.contains(dst) { install(true) } else { Err(refused()) };
+    if !simulated && !can_keep(dst) || !keep.reserve(dst, size) {
+        // (one yes is one replace: a second file of the same name must not take the place of the first)
+        return if keep.without_bin.lock().unwrap().remove(dst) { install(true) } else { Err(refused()) };
     }
 
     // A separate tracker keeps delete results out of the transfer's undo list.
@@ -142,11 +192,15 @@ pub(crate) fn swap(t: &Tracker, dst: &Path, install: impl FnOnce(bool) -> Result
     if !simulated && !crate::fastrecycle::recycle(&one, &bin).is_empty() {
         // A bin-only operation is never upgraded to permanent deletion.
         // The sink can record a successful rename even on a later COM error.
-        let _ = crate::fileops::nx_shell::bin_only(&one, bin.clone());
+        if crate::fileops::nx_shell::bin_only(&one, bin.clone()).is_err() {
+            // A shell that did not answer in time may still wake up: its sink asks this before each item.
+            bin.cancel.store(true, Ordering::Relaxed);
+        }
     }
     #[cfg(test)]
     let left = left.unwrap_or_else(Instant::now);
     let Some((_, saved)) = bin.results.lock().unwrap().pop() else {
+        keep.give_back(dst, size);
         return Err(refused());
     };
     if let Some(dir) = saved.parent() && let Some(held) = keep.held.lock().unwrap().get_mut(dir) {
@@ -157,6 +211,7 @@ pub(crate) fn swap(t: &Tracker, dst: &Path, install: impl FnOnce(bool) -> Result
     #[cfg(test)]
     keep.gaps.lock().unwrap().push(left.elapsed());
     if result.is_err() && put_back(&pair) {
+        keep.give_back(dst, size);
         return result;
     }
     keep.replaced.lock().unwrap().push(pair);

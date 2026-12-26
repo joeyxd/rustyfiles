@@ -234,7 +234,7 @@ fn no_bin_requires_an_explicit_path_and_cancel_in_the_gap_rolls_back() {
         plain.keep = Some(Arc::new(keep));
         assert!(swap(&plain, &dst, |_| panic!("unapproved")).is_err());
         assert_eq!(fs::read(&dst).unwrap(), b"original");
-        Arc::get_mut(plain.keep.as_mut().unwrap()).unwrap().without_bin.insert(dst.clone());
+        plain.keep.as_ref().unwrap().without_bin.lock().unwrap().insert(dst.clone());
         swap(&plain, &dst, |replace| {
             assert!(replace);
             fs::write(&dst, b"approved")?;
@@ -363,6 +363,11 @@ fn the_shells_part_is_asked_about_once_and_the_rest_goes_on() {
             passes.lock().unwrap().push(items.to_vec());
             if passes.lock().unwrap().len() == 1 {
                 tr.failures.lock().unwrap().push((HRESULT(0x80070005u32 as i32), Some(items[0].clone())));
+                return Ok(true);
+            }
+            for p in items {
+                let to = dst.with_file_name(p.file_name().unwrap());
+                if kind == Move { fs::rename(p, &to).unwrap() } else { fs::copy(p, &to).map(|_| ()).unwrap() }
             }
             Ok(true)
         });
@@ -394,4 +399,74 @@ fn the_bin_is_counted_once_for_a_run_of_swaps() {
     held(&plain, bin, count);
     assert_eq!((held(&plain, bin, count), counts.get()), (Some(7), 4), "the window counts each time, as before");
     assert!(tell_bin(&plain) && tell_bin(&plain) && tell_bin(&t) && !tell_bin(&t));
+}
+
+#[test]
+fn a_job_never_pushes_its_own_files_out_of_the_bin() {
+    let temp = Temp::new();
+    let mut t = worker(&temp);
+    Arc::get_mut(t.keep.as_mut().unwrap()).unwrap().bin_max = Some(10); // room for one of the two
+    let t = Arc::new(t);
+    let (dir, out) = (temp.0.join("a"), temp.0.join("out"));
+    for name in ["one", "two"] {
+        fs::write(dir.join(name), b"new").unwrap();
+        fs::write(out.join(name), b"8 bytes!").unwrap();
+    }
+    let r = transfer(Copy, &[dir.join("one"), dir.join("two")], &out, t.clone());
+    let mut now: Vec<_> = ["one", "two"].map(|n| fs::read(out.join(n)).unwrap()).to_vec();
+    now.sort();
+    let (saved, stayed) = (pairs(&t), t.keep.as_ref().unwrap().stayed.lock().unwrap().clone());
+    restore(&t);
+    assert!(!r.unwrap());
+    assert_eq!(now, [b"8 bytes!".to_vec(), b"new".to_vec()], "one is replaced, the other stays as it was");
+    assert_eq!((saved.len(), stayed.len(), stayed[0].1), (1, 1, None));
+    assert_ne!(saved[0].0.file_name(), stayed[0].0.file_name());
+}
+
+#[test]
+fn one_yes_without_the_bin_is_one_replace() {
+    let temp = Temp::new();
+    let (_, dst) = temp.files();
+    let mut t = worker(&temp);
+    Arc::get_mut(t.keep.as_mut().unwrap()).unwrap().bin_max = Some(1);
+    t.keep.as_ref().unwrap().without_bin.lock().unwrap().insert(dst.clone());
+    let put = |bytes: &'static [u8]| { let dst = dst.clone(); move |replace: bool| { assert!(replace); fs::write(&dst, bytes).unwrap(); Ok(()) } };
+    swap(&t, &dst, put(b"first")).unwrap();
+    assert!(swap(&t, &dst, |_| panic!("the second must not take the place of the first")).is_err());
+    assert_eq!(fs::read(&dst).unwrap(), b"first");
+    assert!(pairs(&t).is_empty());
+}
+
+#[test]
+fn a_locked_source_is_named_and_a_new_capital_is_a_rename() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let temp = Temp::new();
+    let src = temp.0.join("a").join("held");
+    fs::write(&src, b"in use").unwrap();
+    let t = Arc::new(worker(&temp));
+    let lock = fs::OpenOptions::new().read(true).share_mode(0).open(&src).unwrap();
+    let r = transfer(Copy, std::slice::from_ref(&src), &temp.0.join("out"), t.clone());
+    drop(lock);
+    if crate::engine_guard::shell_present() {
+        assert!(!r.unwrap());
+        assert_eq!(*t.keep.as_ref().unwrap().stayed.lock().unwrap(), [(src.clone(), None)]);
+    }
+    assert!(crate::fileops::rename_tracked(&src, "Held", t.clone()).unwrap());
+    assert_eq!(fs::read_dir(temp.0.join("a")).unwrap().next().unwrap().unwrap().file_name(), "Held");
+    fs::write(temp.0.join("a/other"), b"").unwrap();
+    assert!(crate::fileops::rename_tracked(&temp.0.join("a/Held"), "OTHER", t).is_err(), "a name that is taken, in any capitals");
+}
+
+#[test]
+fn a_cut_copy_asks_once_where_the_bin_will_not_take_the_half_file() {
+    let temp = Temp::new();
+    let far = PathBuf::from(r"Q:\no such drive\half"); // can_keep says no there
+    let asked = Arc::new(Mutex::new(vec![]));
+    let mut t = worker(&temp);
+    let got = asked.clone();
+    t.before_windows = Some(Arc::new(move |q, paths| { got.lock().unwrap().push((q, paths.to_vec())); true }));
+    resume_over(&t, std::slice::from_ref(&far));
+    resume_over(&t, &[]);
+    assert_eq!(*asked.lock().unwrap(), [(Question::ForGood, vec![far.clone()])]);
+    assert!(t.keep.as_ref().unwrap().without_bin.lock().unwrap().contains(&far));
 }

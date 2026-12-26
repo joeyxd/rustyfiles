@@ -38,44 +38,65 @@ pub(crate) fn transfer_pass(
     } else if tracker.before_windows.is_none() {
         run(&free, flags, tracker.clone())
     } else if kind == Transfer::Move {
-        quietly(free, Held::Move, flags | FOFX_SHOWELEVATIONPROMPT.0, tracker.clone(), |items, extra, t| run(items, flags | extra, t))
+        quietly(free.clone(), Held::Move, flags | FOFX_SHOWELEVATIONPROMPT.0, tracker.clone(), |items, extra, t| run(items, flags | extra, t))
     } else {
-        copy_quietly(&free, target, flags, &tracker, run)
+        copy_quietly(&free, &target, flags, &tracker, run)
     };
     let Some(keep) = &tracker.keep else { return r.map(|ok| ok && taken.is_empty()) };
+    let unlisted = if tracker.cancel.load(Ordering::Relaxed) { Vec::new() } else { undone(kind, &free, &target, &tracker) };
     // An item that stays ends the item, not the job: an error here would skip fastcopy's check and a move's clean-up of the rest.
     let mut stayed: Vec<_> = taken.into_iter().map(|p| (p, None)).collect();
     let r = r.or_else(|e| e.downcast::<crate::nx_engine::Skipped>().map(|s| {
         stayed.extend(s.left.into_iter().map(|p| (p, Some(s.question))));
         false
     }));
+    for p in unlisted {
+        if !stayed.iter().any(|(s, _)| *s == p) {
+            stayed.push((p, None));
+        }
+    }
     let all = stayed.is_empty();
     keep.stayed.lock().unwrap().extend(stayed);
     r.map(|ok| ok && all)
 }
 
+/// Which of `paths` are not done: a moved item is gone from its place, a copied one stands at its target (a copy beside itself has a
+/// name only the shell knows, so there its result counts), and a folder with a failure inside arrived in part.
+fn undone(kind: Transfer, paths: &[PathBuf], target: &impl Fn(&Path) -> Option<PathBuf>, t: &Tracker) -> Vec<PathBuf> {
+    let done = t.results.lock().unwrap();
+    let failures = t.failures.lock().unwrap();
+    paths.iter().filter(|p| match target(p) {
+        _ if kind == Transfer::Move => p.symlink_metadata().is_ok(),
+        Some(to) if to == **p => !done.iter().any(|(from, _)| from == *p),
+        to => to.is_none_or(|to| to.symlink_metadata().is_err()) || failures.iter().any(|(_, f)| f.as_ref().is_some_and(|f| f.starts_with(p))),
+    }).cloned().collect()
+}
+
 /// A copy without windows, then once more with Windows' own for what needs the administrator, if the caller agrees. (`quietly` is for
 /// deletes and moves: what is left there is told by the source, and a copied source still exists.)
 fn copy_quietly(
-    paths: &[PathBuf], target: impl Fn(&Path) -> Option<PathBuf>, flags: u32, tracker: &Arc<Tracker>,
+    paths: &[PathBuf], target: &impl Fn(&Path) -> Option<PathBuf>, flags: u32, tracker: &Arc<Tracker>,
     run: impl Fn(&[PathBuf], u32, Arc<Tracker>) -> anyhow::Result<bool>,
 ) -> anyhow::Result<bool> {
     tracker.failures.lock().unwrap().clear();
     let first = run(paths, flags | FOF_NO_UI.0 as u32, tracker.clone());
-    let failures = std::mem::take(&mut *tracker.failures.lock().unwrap());
+    let failures = tracker.failures.lock().unwrap().clone(); // (they stay there for `undone`)
     let rights = failures.iter().any(|(hr, _)| needs_rights(*hr))
         || first.as_ref().is_err_and(|e| e.downcast_ref::<windows::core::Error>().is_some_and(|w| needs_rights(w.code())));
-    let left: Vec<PathBuf> = paths.iter().filter(|p| target(p).is_some_and(|t| t.symlink_metadata().is_err())).cloned().collect();
+    let mut left = undone(Transfer::Copy, paths, target, tracker);
+    left.retain(|p| target(p).is_some_and(|to| to == *p || to.symlink_metadata().is_err())); // (a folder that arrived in part is not copied again)
     if !rights || left.is_empty() || tracker.cancel.load(Ordering::Relaxed) {
         return first.map(|ok| ok && failures.is_empty());
     }
     require(tracker, Admin, &left)?;
+    tracker.failures.lock().unwrap().retain(|(_, f)| !f.as_ref().is_some_and(|f| left.iter().any(|p| f.starts_with(p))));
     run(&left, flags | FOFX_SHOWELEVATIONPROMPT.0, tracker.clone())
 }
 
 pub fn rename_tracked(path: &Path, name: &str, t: Arc<Tracker>) -> anyhow::Result<bool> {
     let dst = path.with_file_name(name);
-    if dst != path && dst.symlink_metadata().is_ok() {
+    let same = path.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase() == name.to_lowercase()); // (only its capitals change)
+    if !same && dst.symlink_metadata().is_ok() {
         return Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists).into());
     }
     if guard::plan(Op::Rename, guard::shell_present()) == Plan::Own {
@@ -88,7 +109,8 @@ pub fn rename_tracked(path: &Path, name: &str, t: Arc<Tracker>) -> anyhow::Resul
         engine(Op::Rename, move |life| rename_op(&p, &n, flags, tracker, life))
     };
     t.failures.lock().unwrap().clear();
-    let first = run(FOF_NO_UI.0 as u32);
+    // (FOF_NO_UI answers yes to everything: a folder that took the name just now must get a number, not be merged into)
+    let first = run(FOF_NO_UI.0 as u32 | FOF_RENAMEONCOLLISION.0 as u32);
     let failed = t.failures.lock().unwrap().clone();
     if failed.iter().any(|(hr, _)| in_use(*hr)) {
         return Err(InUse.into());
@@ -119,14 +141,27 @@ pub(crate) fn delete_tracked_worker(
         permanent || device_named(p) || !crate::organize::on_fixed_drive(p)
             || crate::organize::bin_settings(p).disabled || too_large(p)
     });
-    if !bin.is_empty() && !delete_through_engine(&bin, false, recycle_flags(), t.clone())? {
+    // A no about one part does not hide the other: both are asked about, and the answer names all that stays.
+    let mut said_no: Option<crate::nx_engine::Skipped> = None;
+    let mut part = |r: anyhow::Result<bool>| match r.map_err(|e| e.downcast::<crate::nx_engine::Skipped>()) {
+        Ok(ok) => Ok(ok),
+        Err(Ok(s)) => {
+            match &mut said_no {
+                Some(all) => all.left.extend(s.left),
+                None => said_no = Some(s),
+            }
+            Ok(true)
+        }
+        Err(Err(e)) => Err(e),
+    };
+    if !bin.is_empty() && !part(delete_through_engine(&bin, false, recycle_flags(), t.clone()))? {
         return Ok(false);
     }
-    if erase.is_empty() {
-        return Ok(true);
+    let mut ok = true;
+    if !erase.is_empty() {
+        ok = part(require(&t, ForGood, &erase).and_then(|()| delete_through_engine(&erase, true, FOF_NOCONFIRMATION.0 as u32, t.clone())))?;
     }
-    require(&t, ForGood, &erase)?;
-    delete_through_engine(&erase, true, FOF_NOCONFIRMATION.0 as u32, t)
+    said_no.map_or(Ok(ok), |s| Err(s.into()))
 }
 
 pub(super) fn delete_pass(
