@@ -1934,7 +1934,7 @@ pub struct FolderView {
     /// (dropped on Explorer or the desktop, Windows asks Copy here / Move here), a release without one opens the menu (issue 557: the
     /// menu opened on the press, so a right-button drag never started). The columns layout still opens it on the press.
     /// With the entry it was on.
-    right_press: Option<(Point<Pixels>, u32)>,
+    pub(crate) right_press: Option<(Point<Pixels>, u32)>, // nx: Halo opens it under a still press
     /// The item of Home's recent list that a click selected: shown in the preview pane, given to the menu (issue 440).
     home_selected: Option<PathBuf>,
     /// Home's tiles that a click can select, group by group as drawn, for the arrow keys (issue 2072); set by `render_home`.
@@ -9282,7 +9282,10 @@ impl FolderView {
         }
         cx.notify();
         match at {
-            Some(at) => self.right_press = on.map(|ei| (at, ei)),
+            Some(at) => {
+                self.right_press = on.map(|ei| (at, ei));
+                if let Some(press) = self.right_press { crate::nx_halo::hold(self, press, window, cx); } // nx
+            }
             None => self.show_context_menu(false, window, cx),
         }
     }

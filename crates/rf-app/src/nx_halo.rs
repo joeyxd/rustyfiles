@@ -14,6 +14,7 @@ use serde_json::json;
 use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::{DataExchange::COPYDATASTRUCT, LibraryLoader::GetModuleHandleW, Performance::QueryPerformanceCounter};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, ReleaseCapture, VK_RBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::folder_view::FolderView;
@@ -39,11 +40,19 @@ const HALF: u8 = 2;
 /// How long a pick waits for the Explorer's own thread to look at its target. Past it the answer is "gone" and nothing runs:
 /// the window has just been given the keyboard back and may be drawing, so it is not a short time.
 const LOOK: Duration = Duration::from_millis(500);
+/// A press on an item that stays still this long opens the ring under the held button (the flick); one that moves before it is
+/// a drag with the right button, as ever. The desktop's half waits the same.
+const HOLD: Duration = Duration::from_millis(180);
+
+/// What the door's answer means: whether the ring is up, and whether its page follows the button that is still held.
+fn shown(answer: Option<usize>) -> (bool, bool) { (matches!(answer, Some(1 | 4)), answer == Some(4)) }
+
+fn right_down() -> bool { unsafe { GetKeyState(VK_RBUTTON.0 as i32) < 0 } }
 
 #[allow(clippy::too_many_arguments)]
-fn open_json(id: &str, kind: &str, count: usize, mut label: &str, x: i32, y: i32, t0: i64, off: &[&str]) -> Vec<u8> {
+fn open_json(id: &str, kind: &str, count: usize, mut label: &str, x: i32, y: i32, t0: i64, off: &[&str], held: bool) -> Vec<u8> {
     loop {
-        let bytes = serde_json::to_vec(&json!({"half":HALF,"off":off,"v":1,"type":"halo:open","context":id,"kind":kind,"count":count,"label":label,"x":x,"y":y,"t0":t0})).unwrap();
+        let bytes = serde_json::to_vec(&json!({"half":HALF,"off":off,"held":held,"v":1,"type":"halo:open","context":id,"kind":kind,"count":count,"label":label,"x":x,"y":y,"t0":t0})).unwrap();
         if bytes.len() <= LIMIT || label.is_empty() { return bytes; }
         let mut end = label.len().saturating_sub(bytes.len() - LIMIT).max(label.len() / 2).min(LIMIT);
         while !label.is_char_boundary(end) { end -= 1; }
@@ -335,6 +344,24 @@ fn off(background: bool, dir: &Path) -> Vec<&'static str> {
         .into_iter().filter(|(_, off)| *off).map(|(why, _)| why).collect()
 }
 
+/// The right button went down on an item: held still, the ring comes without waiting for the release. When it cannot, the press is
+/// left as it was and the release opens a menu as always.
+pub(crate) fn hold(view: &FolderView, press: (Point<Pixels>, u32), window: &mut Window, cx: &mut Context<FolderView>) {
+    // What he pressed on: a folder that changed meanwhile (Back, a key) selects something else, and that is not his.
+    let was = (view.location().clone(), view.selection_paths());
+    cx.spawn_in(window, async move |view, cx| {
+        cx.background_executor().timer(HOLD).await;
+        let _ = view.update_in(cx, |view, window, cx| {
+            if view.right_press != Some(press) || !right_down() || crate::ctx_menu::shift_down() || cx.global::<crate::settings::Settings>().menu.always_classic
+                || matches!(view.location(), rf_core::Location::Shell { .. }) { return; }
+            let items = view.selection_paths();
+            if *view.location() != was.0 || items != was.1 { return; }
+            let Some(dir) = view.menu_dir(&items).filter(|_| !items.is_empty()) else { return };
+            if offer(view, &items, &dir, false, window, cx) { view.right_press = None; }
+        });
+    }).detach();
+}
+
 pub(crate) fn offer(view: &FolderView, items: &[PathBuf], dir: &Path, background: bool, window: &mut Window, cx: &mut Context<FolderView>) -> bool {
     let Ok(desktop) = (unsafe { FindWindowW(DOOR, None) }) else { return false };
     // (as administrator, Windows lets no pick of the app come back: the Explorer's own menu then)
@@ -350,16 +377,19 @@ pub(crate) fn offer(view: &FolderView, items: &[PathBuf], dir: &Path, background
     let kind = kind(background, items.len(), single_dir(view, cx, items));
     let label = if background { dir.file_name() } else if items.len() == 1 { items[0].file_name() } else { None };
     let label = label.map(|s| s.to_string_lossy()).unwrap_or_default();
-    let mut bytes = open_json(&id, kind, items.len(), &label, mouse.x, mouse.y, t0, &off(background, dir));
+    let held = right_down();
+    let mut bytes = open_json(&id, kind, items.len(), &label, mouse.x, mouse.y, t0, &off(background, dir), held);
     OPENING.with_borrow_mut(|o| *o = None);
-    let taken = start_reply(cx).is_some_and(|reply| to_door(&mut bytes, reply, 60) == Some(1));
+    let (taken, follows) = shown(start_reply(cx).and_then(|reply| to_door(&mut bytes, reply, 60)));
     if taken {
+        // The moves and the release of the button go to the ring's page from now on, not to this window.
+        if follows { let _ = unsafe { ReleaseCapture() }; }
         OPENING.with_borrow_mut(|o| *o = Some(Opening { id: id.clone(), items: items.to_vec(), selection: view.selection_paths(), dir: dir.to_path_buf(), location: view.location().clone(), background, number, list: None,
             anchor: window.bounds().origin + window.mouse_position(), view: cx.entity().downgrade(), window: window.window_handle(), seen: HashSet::new() }));
     }
     if let Some(ask) = ask {
         let ms = ask.elapsed().as_secs_f64() * 1000.;
-        log_line(|| format!("explorer offer context={id} kind={kind} count={} taken={} ask_ms={ms:.3}", items.len(), u8::from(taken)));
+        log_line(|| format!("explorer offer context={id} kind={kind} count={} taken={} ask_ms={ms:.3} held={} follows={}", items.len(), u8::from(taken), u8::from(held), u8::from(follows)));
     }
     taken
 }
@@ -372,7 +402,7 @@ mod tests {
     use serde_json::Value;
 
     fn open_json(id: &str, kind: &str, count: usize, label: &str, x: i32, y: i32, t0: i64) -> Vec<u8> {
-        super::open_json(id, kind, count, label, x, y, t0, &["clipboardEmpty"])
+        super::open_json(id, kind, count, label, x, y, t0, &["clipboardEmpty"], true)
     }
     /// On items, with a list that holds row 7.
     fn answer(act: &super::Act, id: &str, same: bool, seen: &HashSet<u64>) -> (isize, bool) {
@@ -410,6 +440,12 @@ mod tests {
         assert_eq!(answer(&act("row:7"), "id", true, &HashSet::from([9])), (1, false), "a repeated request");
     }
 
+    /// An app from before the flick answers 1 to a held press: the ring is up, and the button stays this window's.
+    #[test]
+    fn the_button_is_handed_over_only_to_a_page_that_follows_it() {
+        assert_eq!([Some(1), Some(4), Some(3), Some(0), None].map(super::shown), [(true, false), (true, true), (false, false), (false, false), (false, false)]);
+    }
+
     #[test]
     fn halo_has_its_own_door() { assert_eq!(unsafe { DOOR.to_string() }.unwrap(), "NitroHaloDoor"); }
     #[test]
@@ -431,7 +467,7 @@ mod tests {
         assert_eq!(value["type"], "halo:open");
         assert_eq!(value["x"], -100);
         assert_eq!(value["t0"], 123);
-        assert_eq!((&value["half"], &value["off"]), (&serde_json::json!(2), &serde_json::json!(["clipboardEmpty"])));
+        assert_eq!((&value["half"], &value["off"], &value["held"]), (&serde_json::json!(2), &serde_json::json!(["clipboardEmpty"]), &serde_json::json!(true)));
     }
 
     #[test]

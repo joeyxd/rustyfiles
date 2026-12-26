@@ -86,6 +86,7 @@ All new functionality follows these principles:
 | `crates/rf-app/src/settings_nav.rs` | The Dock's and the desktop's pages are not listed |
 | `crates/rf-app/src/dock/control.rs` | Upstream's Dock never starts beside Nitro's |
 | `crates/rf-app/src/ctx_menu.rs` | A right click is offered to Nitro's Halo first (`nx_halo.rs`; the menu opens through `show_halo_menu`), and a menu built for Halo's list is handed to it (`nx_halo::listed`) |
+| `crates/rf-app/src/folder_view.rs` (`right_press`, `on_row_right_down`) | A right press on an item that stays still 180 ms opens Halo's ring under the button (`nx_halo::hold`); moved before, it is the drag it was |
 | `crates/rf-app/src/fluent_menu.rs` | A menu for Halo's list never gets a window (`hidden` in `show_ex`); `nx_halo_list.rs` reads its rows |
 | `crates/rf-app/src/folder_view.rs` | Age colours on the Modified column; Home's Quick setup only in the left pane |
 | `crates/rf-app/src/theme.rs` | The Look's ink and opacity on the palette |
