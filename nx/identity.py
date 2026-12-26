@@ -175,7 +175,9 @@ RULES = [
     code("display: speed test chip", '"bench-app-rf", "rustyfiles"', '"bench-app-rf", "Nitro Explorer"', 1),
     code("display: About card title", r'"rustyfiles",(?=\r?$)', '"Nitro Explorer",', 1, globs="crates/rf-app/src/settings_view.rs", regex=True),
     text("display: About copy version", "crates/rf-app/src/settings_view.rs", 'format!("rustyfiles {ver}")', 'format!("Nitro Explorer {ver}")', 1),
-    code("display: window title", '{} - rustyfiles"', '{} - Nitro Explorer"', 1),
+    # (upstream 1.3.4: the title is built in one place, window_title_for, and its test reads it back in 5 lines)
+    code("display: window title", ' - rustyfiles"', ' - Nitro Explorer"', 6, globs="crates/rf-app/src/workspace.rs"),
+    code("display: hyperdownload's card for the browsers", "the download manager of rustyfiles", "the download manager of Nitro Explorer", 1, globs="crates/rf-app/src/hyperdownload.rs"),
     code("display: bar preview title", '"rustyfiles bar (preview)"', '"Nitro Explorer bar (preview)"', 1),
     code("display: notification title", 'ensure_icon(hwnd, "rustyfiles")', 'ensure_icon(hwnd, "Nitro Explorer")', 1),
     code("display: relaunch name", 'PROPVARIANT::from("rustyfiles")', 'PROPVARIANT::from("Nitro Explorer")', 1),
@@ -215,6 +217,9 @@ RULES = [
     code("speed test env", "RF_BENCH_RUSTYFILES", "RF_BENCH_NITRO_EXPLORER", 2),
     code("GPUI action namespace", r"(?<=^    )rustyfiles(?=,\r?$)", "nitro_explorer", 1, globs="crates/rf-app/src/actions.rs", regex=True),
     code("GPUI action namespace (desktop)", "actions!(rustyfiles_desktop,", "actions!(nitro_explorer_desktop,", 1),
+    # (upstream 1.3.4: the key editor's test names one of the desktop's actions; DirectLook's window says whose it is)
+    code("action names (desktop)", '"rustyfiles_desktop::', '"nitro_explorer_desktop::', 1, globs="crates/rf-app/src/actions.rs"),
+    code("directlook's window id", '"com.rustyfiles.directlook"', '"com.nitro-explorer.directlook"', 1, globs="crates/rf-app/src/look/mod.rs"),
     code("action names and log targets", "rustyfiles::", "nitro_explorer::", "8+"),
     code("name with a dash", "rustyfiles-", "nitro-explorer-", "60+"),
     code("admin helper task name", '"rustyfiles helper ', '"nitro-explorer helper ', 2),
