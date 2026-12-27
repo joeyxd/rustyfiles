@@ -1172,7 +1172,7 @@ mod gdi_tests {
         assert!(!reclaim_own_shared_handle(atom as isize), "unrelated global atoms must never be freed");
         let mut buf = [0u16; 64];
         let len = unsafe { GlobalGetAtomNameW(atom, &mut buf) } as usize;
-        assert_eq!(String::from_utf16_lossy(&buf[..len]), "rustyfiles_test_non_marc_atom");
+        assert_eq!(String::from_utf16_lossy(&buf[..len]), "nitro-explorer_test_non_marc_atom");
         unsafe {
             GlobalDeleteAtom(atom);
         }
