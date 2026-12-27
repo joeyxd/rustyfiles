@@ -22,6 +22,11 @@ use crate::t;
 use crate::theme::{self, Palette};
 use crate::workspace::Workspace;
 
+#[path = "nx_mini/ask.rs"] // nx:
+pub(crate) mod nx_ask; // nx: Flow mini's rules, here for this file's private parts
+#[path = "nx_mini/sheet.rs"] // nx:
+pub(crate) mod nx_sheet; // nx: Flow mini's sheet
+
 /// Single-instance message: "pick this pipe's request".
 pub const PICK_PREFIX: &str = "\u{1}pick:";
 
@@ -47,6 +52,7 @@ pub struct PickSession {
     /// Where the Open / Save button was last drawn, for Windows' "Snap To" (issue 148).
     pub ok_at: Rc<Cell<Option<Bounds<Pixels>>>>,
     uia: Option<Rc<rf_win::picker_uia::PickerUiaHandle>>,
+    nx: Option<nx_sheet::Mini>, // nx: the mini's own state
 }
 
 /// Names of the folder on screen that begin with what is typed, each with whether it is a folder.
@@ -122,11 +128,12 @@ pub fn begin(pipe: String, cx: &mut App) {
     let task = cx.background_spawn(async move {
         let mut f = std::fs::OpenOptions::new().read(true).write(true).open(&pipe)?;
         let req: Request = read_msg(&mut f)?;
-        Ok::<_, std::io::Error>((f, req))
+        let prep = crate::nx_mini::ON.then(|| crate::nx_mini::prepare(&req)); // nx:
+        Ok::<_, std::io::Error>((f, req, prep)) // nx:
     });
     cx.spawn(async move |cx| match task.await {
-        Ok((f, req)) => {
-            cx.update(|cx| open_window(f, req, cx));
+        Ok((f, req, prep)) => { // nx:
+            cx.update(|cx| open_window(f, req, prep, cx)); // nx:
         }
         Err(e) => log::warn!("picker request: {e}"),
     })
@@ -293,6 +300,9 @@ fn ok_label(req: &Request) -> SharedString {
 /// (issue 89: 1240x780 up to 85 % covered nearly all of a 1080p laptop's screen at its usual scaling).
 fn picker_size(display: Option<DisplayId>, cx: &App) -> Size<Pixels> {
     let on = display.and_then(|id| cx.displays().into_iter().find(|d| d.id() == id)).or_else(|| cx.primary_display());
+    if crate::nx_mini::ON { // nx:
+        return crate::nx_mini::window_size(cx.global::<crate::settings::Settings>().picker_size, display_area(display, cx).size); // nx:
+    } // nx:
     let screen = on.map(|d| d.bounds().size).unwrap_or(size(px(1920.), px(1080.)));
     picker_size_for(cx.global::<crate::settings::Settings>().picker_size, screen)
 }
@@ -365,6 +375,7 @@ pub(crate) fn name_from_pasted(text: &str) -> String {
 /// Text pasted over the list of an Open/Save window goes into the file name box, which takes the keyboard (issue 3832: a copied
 /// path pasted to choose that file made a "Pasted text ….txt" in the folder instead).
 pub(crate) fn pasted_text(ws: &mut Workspace, text: &str, window: &mut Window, cx: &mut Context<Workspace>) {
+    if nx_sheet::pasted(ws, text, window, cx) { return } // nx:
     let Some(s) = ws.picker() else { return };
     let name = name_from_pasted(text);
     if name.is_empty() {
@@ -474,7 +485,7 @@ fn finished_folder(mode: Mode, paths: &[PathBuf]) -> Option<PathBuf> {
     if mode == Mode::Folder || first.is_dir() { Some(first.clone()) } else { first.parent().map(Path::to_path_buf) }
 }
 
-fn open_window(pipe: File, req: Request, cx: &mut App) {
+fn open_window(pipe: File, req: Request, mut prep: Option<crate::nx_mini::Prep>, cx: &mut App) { // nx:
     crate::preview_trace::process_facts("picker: window requested");
     // (bounded: a folder on a place that has to wake up first, a WSL distribution, must not hold the dialog's window back)
     let (pinned, last) = cx.try_global::<crate::settings::Settings>().map_or((None, None), |s| {
@@ -485,6 +496,7 @@ fn open_window(pipe: File, req: Request, cx: &mut App) {
         .into_iter()
         .map(PathBuf::from)
         .find(|p| crate::is_dir_bounded(p.clone(), std::time::Duration::from_secs(2)) != Some(false))
+        .or_else(|| crate::nx_mini::first_folder(prep.as_ref()?, req.mode)) // nx: the mini has no Home
         .map(Location::Path)
         .unwrap_or(Location::Home);
     let title = {
@@ -505,12 +517,13 @@ fn open_window(pipe: File, req: Request, cx: &mut App) {
         window_background: crate::theme::window_material(WindowBackgroundAppearance::MicaBackdrop),
         ..rf_ui::title_bar::window_options()
     };
+    let options = if crate::nx_mini::ON { crate::nx_mini::options(options) } else { options }; // nx:
     // the folders open in rustyfiles' own windows come along as tabs (issue 226), after the one the dialog starts in
     let start_path = start.path().map(Path::to_path_buf);
     let others: Vec<PathBuf> = crate::workspace::open_folders(cx)
         .into_iter()
         .filter(|p| start_path.as_ref().is_none_or(|s| !s.as_os_str().eq_ignore_ascii_case(p.as_os_str())))
-        .take(MORE_TABS)
+        .take(if crate::nx_mini::ON { 0 } else { MORE_TABS }) // nx: places in the mini, not tabs
         .collect();
     let pipe = RefCell::new(Some(pipe));
     let shown_hwnd = Rc::new(Cell::new(0isize));
@@ -519,6 +532,8 @@ fn open_window(pipe: File, req: Request, cx: &mut App) {
         window.set_window_title(&title);
         let hwnd = crate::look::window::hwnd_of(window);
         sh.set(hwnd);
+        let mut worn = crate::nx_mini::ON.then(|| crate::nx_mini::dress(hwnd)); // nx: before the first palette is asked for
+        let mini_start = start.clone(); // nx:
         if owner != 0 {
             // stays above the app that asked, like its own dialog would
             rf_win::window::set_owner(hwnd, owner);
@@ -529,7 +544,9 @@ fn open_window(pipe: File, req: Request, cx: &mut App) {
             let _ = rf_win::window::set_topmost(hwnd, true);
             dialog_log("app picker: owner is always on top, picker made topmost");
         }
+        if crate::nx_mini::test().is_none() { // nx:
         rf_win::window::bring_to_front(hwnd);
+        } // nx:
         if owner != 0 {
             // setting the owner did not move us above it (see raise_above_owner)
             dialog_log(&format!("app picker: shown, above its owner: {:?}", rf_win::window::is_above(hwnd, owner)));
@@ -562,7 +579,9 @@ fn open_window(pipe: File, req: Request, cx: &mut App) {
             )
             .map(Rc::new);
             let name = cx.new(|cx| InputState::new(window, cx).placeholder(hint).default_value(req.file_name.clone()));
+            let nx = prep.take().zip(worn.take()).map(|(prep, worn)| nx_sheet::Mini::new(prep, hwnd, worn, &mini_start, bounds.size, window, cx)); // nx:
             let session = Rc::new(PickSession {
+                nx, // nx:
                 filter_ix: Cell::new(req.filter_index.max(1)),
                 req,
                 pipe: RefCell::new(pipe),
@@ -648,7 +667,8 @@ fn open_window(pipe: File, req: Request, cx: &mut App) {
                 // folder, and Enter on nothing is the OK button (issue 1237: with nothing focused, Enter went nowhere and "Select
                 // Folder" needed the mouse)
                 let view = ws.active_view();
-                cx.on_next_frame(window, move |_, window, cx| {
+                cx.on_next_frame(window, move |ws, window, cx| { // nx:
+                    if nx_sheet::focus_line(ws, window, cx) { return } // nx: the mini's line has the keyboard
                     view.read(cx).focus_handle(cx).focus(window, cx);
                 });
             }
@@ -686,6 +706,7 @@ fn open_window(pipe: File, req: Request, cx: &mut App) {
         })
         .detach();
     }
+    if crate::nx_mini::test().is_some() { return } // nx: a test's window stays out of sight
     // Asked from a background process (Chrome's file dialog helper), Windows may refuse the
     // switch while the window is still being shown: try again once it is on screen.
     cx.spawn(async move |cx| {
@@ -986,7 +1007,7 @@ fn sync_name(ws: &Workspace, s: &PickSession, window: &mut Window, cx: &mut App)
         return;
     }
     *s.last_selection.borrow_mut() = wanted.clone();
-    let text = names_text(&wanted);
+    let text = nx_sheet::found_elsewhere(ws, &wanted, cx).unwrap_or_else(|| names_text(&wanted)); // nx:
     s.name.update(cx, |st, cx| st.set_value(text, window, cx));
 }
 
@@ -1036,6 +1057,7 @@ pub(crate) fn picked(ws: &mut Workspace, paths: Vec<PathBuf>, window: &mut Windo
         Mode::Save => {
             if let Some(p) = paths.into_iter().next() {
                 let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let name = nx_sheet::found_elsewhere(ws, std::slice::from_ref(&p), cx).unwrap_or(name); // nx:
                 s.name.update(cx, |st, cx| st.set_value(name, window, cx));
                 accept(ws, window, cx);
             }
@@ -1058,6 +1080,7 @@ fn valid_save_target(target: &Path) -> bool {
 
 pub(crate) fn accept(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
     let Some(s) = ws.picker() else { return };
+    nx_sheet::settle(ws, window, cx); // nx: the name box says what is chosen now, not at the last frame
     s.suggest.take();
     // A name typed in the file name box that is a shortcut's ("Projects" with Projects.lnk here): one to a folder goes there, as in
     // Windows' own dialog (a sponsor's mail, 2026-12-07: a folder of shortcuts to get around with, and the save made
@@ -1249,7 +1272,7 @@ fn confirm_overwrite(target: PathBuf, window: &mut Window, cx: &mut Context<Work
     let t2 = target.clone();
     crate::prompt::show(
         format!("{name} {}", t!("zaten var.")),
-        Some(t!("Değiştirmek istiyor musunuz?").to_string()),
+        Some(nx_sheet::over_what(&target, t!("Değiştirmek istiyor musunuz?").to_string())), // nx: and in which folder
         None,
         vec![
             crate::prompt::Button::new(t!("Değiştir"), crate::prompt::Kind::Primary, move |_, window, cx| {

@@ -20,12 +20,17 @@ struct Metrics {
     scale: f32,
 }
 
+/// nx: a field given an ink of its own (Flow mini is dark in a light Windows too) has its placeholder in that ink.
+fn placeholder(ink: Hsla, theme: &Theme) -> Hsla {
+    if ink == theme.text { theme.text_secondary } else { ink.opacity(0.7) }
+}
+
 impl Metrics {
     fn read(window: &Window, cx: &App, empty: bool) -> Self {
         let style = window.text_style();
         Self {
             font: style.font(), em: style.font_size.to_pixels(window.rem_size()), line: window.line_height(),
-            color: if empty { cx.global::<Theme>().text_secondary } else { style.color },
+            color: if empty { placeholder(style.color, cx.global::<Theme>()) } else { style.color }, // nx:
             align: if window.is_layout_rtl() { gpui::mirrored_text_align(style.text_align) } else { style.text_align },
             scale: window.scale_factor(),
         }

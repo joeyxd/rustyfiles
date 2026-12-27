@@ -39,6 +39,8 @@ mod fold_memory;
 /// Columns for any Windows property (the "Diğer sütunlar…" columns).
 pub(crate) mod prop_cols;
 /// The Photos layout: justified rows of pictures under month headers.
+#[path = "nx_mini/list.rs"] // nx:
+mod nx_list; // nx: the list as Flow mini shows it
 mod photos;
 /// Combined duration of selected media files for the status bar.
 mod sel_duration;
@@ -1928,6 +1930,7 @@ pub struct FolderView {
     pending_rename: bool,
     /// Shown by the Open/Save dialog: opening a file picks it instead.
     picking: bool,
+    nx_mini: bool, // nx: the list inside Flow mini
     /// A recent item of the Home page pressed with the left button, and where: moved far enough, it is dragged out (`drag_paths_out`).
     home_press: Option<(PathBuf, Point<Pixels>)>,
     /// Where the right button went down on an item of the details or grid list: a move from there starts a drag with the right button
@@ -2447,6 +2450,7 @@ impl FolderView {
             reselect_many: None,
             pending_rename: false,
             picking: false,
+            nx_mini: false, // nx:
             home_press: None,
             right_press: None,
             home_selected: None,
@@ -2623,6 +2627,7 @@ impl FolderView {
     // ---------- navigation ----------
 
     fn arm_nav_anim(&mut self, kind: Option<crate::nav_anim::NavTransition>) {
+        let kind = kind.filter(|_| !self.nx_mini); // nx: no animation in the mini
         if crate::settings::folder_animations().is_on() {
             self.pending_nav_anim = kind;
         } else {
@@ -5335,6 +5340,7 @@ impl FolderView {
 
     /// Per-folder memory: the user changed the view, sort or grouping of this folder.
     fn remember_layout(&mut self, cx: &mut Context<Self>) {
+        if self.nx_mini { return } // nx: the mini's look is nobody's choice
         self.adaptive_pending = false;
         self.pending_layout_properties = None;
         // "the same layout in all folders": one layout, kept for every new tab and the next start (Threads report: the size went back
@@ -5374,6 +5380,7 @@ impl FolderView {
     fn apply_folder_layout(&mut self, cx: &mut Context<Self>) {
         let was_columns = self.view_mode == ViewMode::Columns;
         self.apply_folder_layout_inner(cx);
+        if self.nx_mini { return self.nx_layout() } // nx:
         // Columns is a way of walking the tree, not a look of one folder: it stays on from folder to folder (issue 51: going up to
         // a shallow folder switched back to the details layout, the folder's own remembered one, and the arrow keys stopped walking).
         // Another layout chosen from the menu leaves it, and the remembered layouts are used again from there. Only while walking:
@@ -6073,6 +6080,7 @@ impl FolderView {
     }
 
     fn grid_tile_w(&self) -> Pixels {
+        if self.nx_mini { return px(nx_list::tile_w(f32::from(self.content_width) - 12.)) } // nx:
         match self.grid_style {
             GridStyle::Tiles => px(GRID_SIZES[self.grid_size as usize].0),
             GridStyle::Cards => px(300.),
@@ -6082,6 +6090,7 @@ impl FolderView {
         }
     }
     fn grid_row_h(&self) -> Pixels {
+        if self.nx_mini { return px(nx_list::row_h(self.name_line)) } // nx:
         match self.grid_style {
             GridStyle::Photos => px(photos::OTHER_PITCH),
             // (the size line under the name, when it is on, is one more line of the name's height: issue 841)
@@ -6096,6 +6105,7 @@ impl FolderView {
         }
     }
     fn grid_thumb_px(&self) -> u32 {
+        if self.nx_mini { return 80 } // nx: a face 60 high
         match self.grid_style {
             GridStyle::Tiles => GRID_SIZES[self.grid_size as usize].2,
             GridStyle::Cards => 96,
@@ -6505,6 +6515,7 @@ impl FolderView {
 
     /// View + grid look (Cards and List are grid styles).
     pub fn set_layout(&mut self, m: ViewMode, style: GridStyle, cx: &mut Context<Self>) {
+        if self.nx_mini { return } // nx: the mini has one layout
         let style = if m == ViewMode::Grid { style } else { self.grid_style };
         if self.view_mode != m || self.grid_style != style {
             let was_photos = self.photos();
@@ -6533,6 +6544,7 @@ impl FolderView {
 
     /// A group's header line of the grouped Grid (and of Photos), `height` high.
     fn grid_header(&self, label: &SharedString, n: usize, row: usize, height: Pixels, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        if self.nx_mini { return self.nx_head(label, n, row, height, p, cx) } // nx:
         let key = label.to_string();
         let p = *p;
         h_flex()
@@ -6651,6 +6663,7 @@ impl FolderView {
         // the picture is asked for at the screen's pixels: at 150 % and more the tile shows more pixels than the size step's own,
         // and a folder (Windows' own picture of it) came out blurred (issue 253)
         let thumb_px = picture_px(thumb_px, visual_px, window.scale_factor());
+        let thumb_px = if self.nx_mini { 256 } else { thumb_px }; // nx: enough to fill a wide face
         let ext = ExtDisplay::from_settings(cx.global::<crate::settings::Settings>());
         let renamed = self.renamed.clone();
         let mut out = Vec::with_capacity(range.len());
@@ -6737,6 +6750,7 @@ impl FolderView {
         };
         // the pixels the picture's box has on this screen: a picture that comes bigger is made to fit them (issue 253)
         let box_px = (f32::from(visual_px) * window.scale_factor()).ceil() as u32;
+        let box_px = if self.nx_mini && icons::has_thumbnail(e) { box_px * 3 } else { box_px }; // nx: a filled face is cut from a bigger picture
         let thumb = parent.and_then(|d| {
             self.images.update(cx, |c, cx| {
                 if thumbs_on {
@@ -6776,6 +6790,7 @@ impl FolderView {
         let tag_dot = self.path_of(ei).and_then(|p| crate::tags::first_color(&p, cx));
         // (and the picture's own drawn size inside the square box: the corner play mark sits on the picture, not on the box)
         let (visual, drawn_px, pic): (AnyElement, Pixels, (Pixels, Pixels)) = match thumb {
+            Some(im) if self.nx_mini && is_thumb => nx_list::picture(im), // nx:
             Some(im) => {
                 // The picture's own proportions, fitted to the square box by hand: a portrait picture (a phone's video) kept the box's
                 // width and took its height from its proportions, out of the tile, whatever `ObjectFit::Contain` was asked for.
@@ -7055,6 +7070,7 @@ impl FolderView {
             )
         } else {
             match style {
+            GridStyle::Tiles if self.nx_mini => nx_list::tile(visual, beside_name(label, mark)), // nx:
             // (compact: the 4 px around the picture, the gap under it and half the cell's padding go, see COMPACT_TILE_SAVE)
             GridStyle::Tiles if crate::settings::compact_items() => {
                 v_flex().px_1().py(px(2.)).items_center().child(div().size(visual_px).relative().flex().items_center().justify_center().child(visual).when_some(tag_dot, |d, c| d.child(crate::tags::corner_dot(c, p.card_bg)))).child(beside_name(label, mark)).children(size_line)
@@ -9525,6 +9541,7 @@ impl FolderView {
     }
 
     pub fn open_selected(&mut self, cx: &mut Context<Self>) {
+        if self.nx_mini && self.nx_home_enter(cx) { return } // nx: a recent file is shown before it is sent
         // Home's recent item, from rustyfiles' menu on it
         if let Some(path) = self.home_target() {
             if path.is_dir() {
@@ -9538,6 +9555,7 @@ impl FolderView {
             return;
         }
         let sel: Vec<u32> = match self.cursor.and_then(|c| self.visible.get(c)).copied() {
+            _ if self.nx_mini => self.acted_on(), // nx: what the foot shows, in its order, never the cursor's
             Some(c) if self.selected.len() <= 1 => vec![c],
             _ => self.selected.iter().copied().collect(),
         };

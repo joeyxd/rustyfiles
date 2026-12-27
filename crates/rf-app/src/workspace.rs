@@ -3050,6 +3050,7 @@ impl Workspace {
             t.left.update(cx, |v, cx| {
                 v.leave_split();
                 v.set_picking(patterns.clone(), folders_only, cx);
+                if crate::nx_mini::ON { v.nx_begin(cx) } // nx:
             });
         }
         // the keyboard starts in the file name box so a full path can be pasted at once (issue 1785)
@@ -3059,7 +3060,7 @@ impl Workspace {
         cx.default_global::<MainPlacements>().0.remove(&window.window_handle().window_id());
         // the dialog's size is kept once the user resized it, a moment after the last change (issue 89)
         cx.observe_window_bounds(window, |this: &mut Self, window, cx| {
-            let s = window.bounds().size;
+            let s = crate::picker::nx_sheet::size_to_keep(this, window).unwrap_or(window.bounds().size); // nx:
             let want = [f32::from(s.width).round() as u16, f32::from(s.height).round() as u16];
             this.picker_size_gen += 1;
             let generation = this.picker_size_gen;
@@ -3076,7 +3077,7 @@ impl Workspace {
         .detach();
         // the preview pane helps picking (Windows' dialogs have one too): on until it is closed in a dialog, which the next dialogs
         // remember (issue 87); the sidebar starts as a strip of icons (it opens over the list while hovered)
-        self.preview_open = cx.global::<crate::settings::Settings>().picker_preview_open;
+        self.preview_open = cx.global::<crate::settings::Settings>().picker_preview_open && !crate::nx_mini::ON; // nx: the mini has no preview pane
         self.sidebar_rail = cx.global::<crate::settings::Settings>().picker_sidebar_rail;
         // closing the window (X, Alt+F4) cancels; it is not the user's session
         let ws = cx.entity().downgrade();
@@ -3316,6 +3317,7 @@ impl Workspace {
             self.active_tab().update(cx, |v, cx| v.rename_step(forward, window, cx));
             return;
         }
+        if crate::picker::nx_sheet::tab(self, forward, window, cx) { return } // nx: the mini has other stops
         // Settings → "tab_focus_cycle": the round of the tab bar, the tree and the panes (not in the Open / Save dialog, whose round
         // has its name box)
         if cx.global::<crate::settings::Settings>().tab_focus_cycle && self.picker.is_none() {
@@ -3493,6 +3495,7 @@ impl Workspace {
         let tab = cx.new(|cx| FolderView::new(loc, places, images, cx));
         if let Some(pk) = self.picker.clone() {
             tab.update(cx, |v, cx| v.set_picking(pk.patterns(), pk.folders_only(), cx));
+            if crate::nx_mini::ON { tab.update(cx, |v, cx| v.nx_begin(cx)) } // nx:
         }
         let sub = cx.subscribe_in(&tab, window, |this, emitter, ev: &FolderEvent, window, cx| match ev {
             FolderEvent::Picked(paths) => crate::picker::picked(this, paths.clone(), window, cx),
@@ -3517,6 +3520,8 @@ impl Workspace {
                     other.update(cx, |v, cx| v.navigate(loc.clone(), cx));
                 }
             }
+            // nx: Flow mini has one pane: the archive opens in it
+            FolderEvent::OpenArchiveInOtherPane(loc) if crate::picker::nx_sheet::is_mini(this) => this.active_view().update(cx, |v, cx| v.navigate(loc.clone(), cx)),
             // Discussion 3003: the archive opens in the second pane, the folder the user was in stays in the first. A tab with one
             // pane is split for it, so a single double-click gives the side-by-side view the setting promises.
             FolderEvent::OpenArchiveInOtherPane(loc) => {
@@ -3573,6 +3578,7 @@ impl Workspace {
             FolderEvent::CloseDirectLook => this.close_direct_look(cx),
             // (Windows' own Open / Save dialog closes on Escape: ours too, issue 389)
             FolderEvent::Escape => {
+                if crate::picker::nx_sheet::escape(this, window, cx) { return } // nx: the line's text goes first
                 if this.picker.is_some() {
                     crate::picker::cancel(this, window);
                 }
@@ -3702,6 +3708,7 @@ impl Workspace {
     /// A tab the user opens in this window, shown at once (`front`) or left behind, with `select` selected in it. "New tabs open
     /// beside the current one" puts it right after the tab in front instead of at the end (#1783).
     fn open_tab_beside(&mut self, loc: Location, select: Option<String>, front: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if crate::picker::nx_sheet::is_mini(self) { return self.active_view().update(cx, |v, cx| v.navigate(loc, cx)) } // nx: the mini has no tabs: it goes there
         let (from, count) = (self.active, self.tabs.len());
         let me = self.tabs.get(from).map(|t| t.left.entity_id());
         let openers: Vec<Option<EntityId>> = self.tabs.iter().map(|t| t.opener).collect();
@@ -11724,7 +11731,9 @@ impl Render for Workspace {
         // (the Open / Save window is matte, see `Palette::matte`, unless the material is Mica: Mica shows the wallpaper's colour, never
         // the program the window opens over, and a user missed it there, issue 226)
         // (or when the user wants the window's own material there too, HyperGlass included: Settings › Advanced)
+        let mini = crate::picker::nx_sheet::is_mini(self); // nx: Flow mini draws its own window
         let picker_matte = self.picker.is_some()
+            && !mini // nx:
             && !cx.global::<crate::settings::Settings>().picker_see_through
             && !matches!(cx.global::<crate::settings::Settings>().backdrop_in_use(), crate::settings::BackdropPref::Mica | crate::settings::BackdropPref::MicaAlt);
         let p = if picker_matte { p.matte() } else { p };
@@ -11739,14 +11748,14 @@ impl Render for Workspace {
             prefs.show_toolbar,
             prefs.show_statusbar,
         );
-        let windows_theme = prefs.windows_file_explorer_theme;
+        let windows_theme = prefs.windows_file_explorer_theme || mini; // nx: no margin round the card
         let compact = prefs.compact_window;
         // Home and Settings have nothing to count: no empty strip at the bottom
         // where a running operation's progress is shown; a strip brings the status bar up on Home and Settings too
         let surface = crate::transfer_view::surface(cx.global::<crate::settings::Settings>().transfer_progress, show_statusbar, self.picker.is_some());
         let handle = window.window_handle();
         let strip_due = surface == crate::transfer_view::Surface::Strip && crate::transfer_view::strip_due(&self.ops, handle, cx);
-        let show_statusbar = show_statusbar && (strip_due || !matches!(self.active_tab().read(cx).location(), Location::Home | Location::Settings | Location::WhatsNew));
+        let show_statusbar = show_statusbar && !mini && (strip_due || !matches!(self.active_tab().read(cx).location(), Location::Home | Location::Settings | Location::WhatsNew)); // nx:
         use crate::settings::BackdropPref;
         // RUSTYFILES_GLASS=1 forces Glass for this run (nothing is saved); a window whose glass failed is on Mica until the setting changes
         if self.backdrop_pref_seen != Some(backdrop) {
@@ -11764,7 +11773,7 @@ impl Render for Workspace {
         // black must not let anything through)
         let black = crate::settings::theme_override() == crate::settings::ThemePref::Black;
         let backdrop = if picker_matte || black { BackdropPref::Solid } else { backdrop };
-        if self.applied_backdrop != Some(backdrop) {
+        if self.applied_backdrop != Some(backdrop) && !mini { // nx:
             let first_backdrop = self.applied_backdrop.is_none();
             let was_glass = self.applied_backdrop == Some(BackdropPref::Glass);
             self.applied_backdrop = Some(backdrop);
@@ -11886,7 +11895,8 @@ impl Render for Workspace {
         };
         let show_commandbar = matches!(self.active_tab().read(cx).location(), Location::Path(_) | Location::Search { .. } | Location::Library { .. } | Location::Tag(_) | Location::Shell { .. } | Location::RecycleBin)
             || (on_home && matches!(self.active_tab().read(cx).location(), Location::Home));
-        let commandbar = (show_commandbar && show_toolbar).then(|| self.render_commandbar(&p, window, cx).into_any_element());
+        let commandbar = (show_commandbar && show_toolbar && !mini).then( // nx:
+            || self.render_commandbar(&p, window, cx).into_any_element());
         // (Settings › "The command bar over the list only" keeps it over the list in the Windows look too, clear of the sidebar)
         let over_list = cx.global::<crate::settings::Settings>().commandbar_over_list;
         let (top_commandbar, content_commandbar) = if windows_theme && !over_list { (commandbar, None) } else { (None, commandbar) };
@@ -11894,7 +11904,7 @@ impl Render for Workspace {
         // Adaptive layout (as Files does): a narrow window gives the list its room first by
         // hiding the preview, then the sidebar. The settings themselves are not changed.
         let side_w = if self.sidebar_rail { RAIL_W } else { self.sidebar_w };
-        let show_sidebar = main_sidebar_visible(self.sidebar_open, self.compact.is_some(), self.viewport_w, side_w, vtab_w);
+        let show_sidebar = main_sidebar_visible(self.sidebar_open, self.compact.is_some(), self.viewport_w, side_w, vtab_w) && !mini; // nx:
         // (at the right this is the old rule, `viewport_w >= preview_w + LIST_MIN + sidebar`; at the bottom the height decides)
         let preview_bottom = self.preview_at_bottom(cx);
         let side_used = if show_sidebar { side_w } else { 0. };
@@ -12018,7 +12028,8 @@ impl Render for Workspace {
             .then(|| crate::transfer_view::cards(&self.ops, &p, if show_statusbar { 44.0 } else { 12.0 }, handle, cx))
             .flatten();
         let status = self.render_statusbar(&p, strip_bar_w, handle, cx);
-        let picker_footer = self.picker.clone().map(|pk| crate::picker::footer(self, &pk, &p, window, cx));
+        let picker_footer = self.picker.clone().filter(|_| !mini).map( // nx: the mini has its own foot
+            |pk| crate::picker::footer(self, &pk, &p, window, cx));
         let star_strip = (self.picker.is_none() && crate::installer::star_due(cx.global::<crate::settings::Settings>())).then(|| {
             let action = |id: &'static str, label: &'static str, star: bool| {
                 div()
@@ -12491,6 +12502,7 @@ impl Render for Workspace {
         } else {
             h_flex().flex_1().min_h_0().relative().child(list_slot).children(shelf).children(preview).into_any_element()
         };
+        let main_row = if mini { crate::picker::nx_sheet::sheet(self, main_row, &p, window, cx) } else { main_row }; // nx:
 
         let mut menu = crate::fluent_menu::current(window, cx);
         let workspace = v_flex()
@@ -12814,7 +12826,7 @@ impl Render for Workspace {
                             .children(content_commandbar)
                             .children(filter_strip)
                             // (in the Open / Save dialog, a click in the list is the user's own pick: PickSession::touched)
-                            .child(div().flex_1().min_h_0().flex().flex_col().when(self.picker.is_some(), |d| {
+                            .child(div().flex_1().min_h_0().flex().flex_col().when(self.picker.is_some() && !mini, |d| { // nx: the mini's list says it itself
                                 d.capture_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, _, _| {
                                     if let Some(s) = this.picker() {
                                         s.touched.set(true);
@@ -12837,7 +12849,7 @@ impl Render for Workspace {
                                     let Some(s) = this.picker() else { return };
                                     let k = &ev.keystroke;
                                     let nav = matches!(k.key.as_str(), "up" | "down" | "left" | "right" | "home" | "end" | "pageup" | "pagedown");
-                                    if nav && !s.name.read(cx).focus_handle(cx).is_focused(window) {
+                                    if nav && !s.name.read(cx).focus_handle(cx).is_focused(window) && !crate::picker::nx_sheet::in_line(&s, window, cx) { // nx: the line's keys pick nothing
                                         s.touched.set(true);
                                     }
                                     if s.name.read(cx).focus_handle(cx).is_focused(window) && crate::picker::suggest_key(&s, ev, window, cx) {
@@ -12864,6 +12876,7 @@ impl Render for Workspace {
                                         }
                                         ("n", _) => {
                                             cx.stop_propagation();
+                                            if crate::picker::nx_sheet::focus_line(this, window, cx) { return } // nx:
                                             s.name.update(cx, |st, cx| st.focus(window, cx));
                                         }
                                         _ => {}
@@ -12916,9 +12929,9 @@ impl Render for Workspace {
                     .flex_1()
                     .min_w_0()
                     .min_h_0()
-                    .child(titlebar)
-                    .child(toolbar)
-                    .children(bookmarks_bar)
+                    .children((!mini).then_some(titlebar)) // nx:
+                    .children((!mini).then_some(toolbar)) // nx:
+                    .children(bookmarks_bar.filter(|_| !mini)) // nx:
                     .children(top_commandbar)
                     .child(content_area)
                     .when(!windows_theme && !compact, |d| d.child(div().h(px(8.))));

@@ -346,6 +346,8 @@ impl Palette {
         // the user's theme folder: its colours over these (issues 93 and 94)
         crate::themes::apply(&mut p);
         crate::nx_look::apply_palette(&mut p);
+        #[cfg(windows)] // nx:
+        if crate::nx_mini::palette(crate::look::window::hwnd_of(window), &mut p) { return p } // nx: Flow mini's own colours
         if crate::settings::theme_override() == crate::settings::ThemePref::Black {
             // (opaque black whatever the material: no glass, no washes)
             return p;

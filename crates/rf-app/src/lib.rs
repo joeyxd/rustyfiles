@@ -96,6 +96,8 @@ mod nx_halo_list;
 mod nx_age; // nx: Modified date colours.
 mod nx_product; // nx: what Nitro's own dock, Start and desktop stand in for.
 mod nx_defaults; // nx: one-time settings migration.
+#[cfg(windows)] // nx:
+mod nx_mini; // nx: the small window that answers when a program asks for a file.
 mod nx_i18n; // nx: text for fork controls.
 mod nx_dialog; // nx: the dialogs' crystal and lights.
 mod layout_panel;
@@ -1939,6 +1941,7 @@ pub fn main() {
         }
         if pick.is_none() && !quick_search {
             nx_look::start(cx);
+            nx_mini::warm(cx); // nx: the mini's glass, before the first question
             nx_control::start(cx);
             nx_halo::start(cx);
         }

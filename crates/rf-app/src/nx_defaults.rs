@@ -1,13 +1,21 @@
 use crate::settings::Settings;
 use rf_core::previewpane::PreviewPos;
 
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 pub fn apply(s: &mut Settings) {
     if s.nx_defaults >= VERSION {
         return;
     }
+    if s.nx_defaults < 1 {
+        first(s);
+    }
+    // 2: the Open / Save window is the mini, and the size kept was the old window's.
+    s.picker_size = None;
+    s.nx_defaults = VERSION;
+}
 
+fn first(s: &mut Settings) {
     s.dual_pane_new_tabs = true;
     s.reveal_single_pane = true;
     s.sidebar_tree = true;
@@ -16,7 +24,6 @@ pub fn apply(s: &mut Settings) {
     s.preview_position = PreviewPos::Bottom;
     s.columns.git = true;
     s.age_colors = true;
-    s.nx_defaults = VERSION;
 }
 
 #[cfg(test)]
@@ -47,6 +54,17 @@ git = false
         assert!(s.columns.git);
         assert!(s.age_colors);
         assert_eq!(s.nx_defaults, VERSION);
+    }
+
+    #[test]
+    fn each_step_runs_once_for_who_has_not_had_it() {
+        let mut s = Settings { nx_defaults: 1, age_colors: false, preview_open: false, picker_size: Some([1100, 700]), ..Settings::default() };
+        apply(&mut s);
+        assert!(!s.age_colors && !s.preview_open, "the first step does not come again");
+        assert_eq!((s.picker_size, s.nx_defaults), (None, VERSION));
+        s.picker_size = Some([800, 500]);
+        apply(&mut s);
+        assert_eq!(s.picker_size, Some([800, 500]), "the size he leaves the mini at stays");
     }
 
     #[test]

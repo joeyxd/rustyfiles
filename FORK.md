@@ -78,7 +78,8 @@ All new functionality follows these principles:
 | File | Why |
 |---|---|
 | `crates/rf-app/src/lib.rs` | Our modules, the smaller minimum window, `--control`, the start of the Look and the control door; `main` hands rf-settings our step of the settings load (`NX_MIGRATE`) |
-| `crates/rf-app/src/workspace.rs` | Icon tabs, the switches in the title bar, the Look's wash behind the window |
+| `crates/rf-app/src/workspace.rs` | Icon tabs, the switches in the title bar, the Look's wash behind the window; for Flow mini, none of the whole window's bars, and its sheet around the list |
+| `crates/rf-app/src/picker.rs` | Flow mini (`nx_mini.rs`, `nx_mini/`): `ask` and `sheet` are child modules of it, for the answer's private parts; `begin` prepares what the window shows, `open_window` opens it small. `nx_mini::ON` = false gives the old window back |
 | `crates/rf-app/src/settings.rs` | The glass values from the Look, and the Look in the shared colours of tooltips, inputs and dialogs (`apply_window_theme`) |
 | `crates/rf-settings/src/lib.rs` | Our settings fields, the hook that applies our defaults and keeps upstream's Dock off at every load (`NX_MIGRATE`), the Look's material (`NX_BACKDROP`): since 21 Dec upstream keeps the settings in this crate, which cannot reach rf-app |
 | `crates/rf-app/src/settings_view.rs` | The switch for age colours beside upstream's heatmap; no page, mode, card or link of upstream's desktop parts; Nitro's rows on the About page |
@@ -88,14 +89,15 @@ All new functionality follows these principles:
 | `crates/rf-app/src/ctx_menu.rs` | A right click is offered to Nitro's Halo first (`nx_halo.rs`; the menu opens through `show_halo_menu`), and a menu built for Halo's list is handed to it (`nx_halo::listed`) |
 | `crates/rf-app/src/folder_view.rs` (`right_press`, `on_row_right_down`) | A right press on an item that stays still 180 ms opens Halo's ring under the button (`nx_halo::hold`); moved before, it is the drag it was |
 | `crates/rf-app/src/fluent_menu.rs` | A menu for Halo's list never gets a window (`hidden` in `show_ex`); `nx_halo_list.rs` reads its rows |
-| `crates/rf-app/src/folder_view.rs` | Age colours on the Modified column; Home's Quick setup only in the left pane |
-| `crates/rf-app/src/theme.rs` | The Look's ink and opacity on the palette |
+| `crates/rf-app/src/folder_view.rs` | Age colours on the Modified column; Home's Quick setup only in the left pane; the list inside Flow mini (`nx_mini/list.rs`): its tiles, a layout that is never kept, and Enter sends what is marked |
+| `crates/rf-app/src/theme.rs` | The Look's ink and opacity on the palette; Flow mini's own colours for its windows |
 | `crates/rf-i18n/src/lib.rs` | The product's name in translated texts (the hook moved here with upstream's lookup on 21 Dec; off in rf-app's tests through the `test-threads` feature); our Spanish for texts upstream's lacks (`nx_es.rs`) |
 | `crates/rf-app/src/installer.rs` | The first start never replaces Windows Explorer, nor asks to; no star or coffee strip |
 | `crates/rf-app/src/whats_new.rs` | Upstream's What's new tab never opens by itself |
 | `crates/rf-app/src/addons_page.rs` | No add-on that stands in for Nitro's own bar, wallpaper or desktop; no switch that only its Dock reads |
 | `crates/rf-app/src/suggest.rs` | Quick setup does not offer upstream's Dock and HyperGlass; no invitation to its Discord server or to review it |
-| `crates/rf-win/src/lib.rs` | The module of our private pipe |
+| `crates/rf-ui/src/input/layout.rs` | A box with an ink of its own has its placeholder in that ink: Flow mini's boxes are dark in both of Windows' themes |
+| `crates/rf-win/src/lib.rs` | The module of our private pipe; `nx_mini.rs`, what Flow mini asks of Windows |
 | `crates/rf-win/src/lib.rs`, `nx_engine.rs`, `nx_engine_tests.rs` | Door transfer options, bin prediction, swap and rollback, worker tests |
 | `crates/rf-win/src/fastcopy.rs` | Door swaps at rename and staged copy commit, resume, space, vanished destination and shell fallback |
 | `crates/rf-win/src/fastrecycle.rs` | A run of swaps counts the bin once and tells it once a second (`nx_engine::held`, `tell_bin`); without a `Keep`, as before |
