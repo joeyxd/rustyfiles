@@ -97,6 +97,7 @@ All new functionality follows these principles:
 | `crates/rf-app/src/addons_page.rs` | No add-on that stands in for Nitro's own bar, wallpaper or desktop; no switch that only its Dock reads |
 | `crates/rf-app/src/suggest.rs` | Quick setup does not offer upstream's Dock and HyperGlass; no invitation to its Discord server or to review it |
 | `crates/rf-ui/src/input/layout.rs` | A box with an ink of its own has its placeholder in that ink: Flow mini's boxes are dark in both of Windows' themes |
+| `crates/rf-dialog/src/lib.rs` | Edge's own button for the phone does not send its uploads to Windows' dialog (`EXTRA_BUTTON`) |
 | `crates/rf-win/src/lib.rs` | The module of our private pipe; `nx_mini.rs`, what Flow mini asks of Windows |
 | `crates/rf-win/src/lib.rs`, `nx_engine.rs`, `nx_engine_tests.rs` | Door transfer options, bin prediction, swap and rollback, worker tests |
 | `crates/rf-win/src/fastcopy.rs` | Door swaps at rename and staged copy commit, resume, space, vanished destination and shell fallback |

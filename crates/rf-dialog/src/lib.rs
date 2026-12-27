@@ -876,11 +876,21 @@ mod com {
         }
     }
 
+    /// nx: programs whose own button is an extra beside the files, so our window answers without it (Joi, 27 Dec 2026: Flow mini in
+    /// Edge too). Edge puts "Upload from a mobile device", in a group, in every window that asks for a file or a folder: with them marked,
+    /// each of its uploads got Windows' dialog. Only what holds no choice (a push button, its group, a line, a text): a control of Edge's
+    /// that does (a check box, a list, a menu, an edit box) still means Windows' own.
+    const EXTRA_BUTTON: [&str; 1] = ["msedge.exe"];
+
+    fn holds_no_choice_we_drop(exe: &str) -> bool {
+        EXTRA_BUTTON.iter().any(|e| exe.eq_ignore_ascii_case(e))
+    }
+
     /// Every control the app adds marks the dialog as one only Windows' own can show.
     macro_rules! custom {
         ($self:ident, $mark:expr, $call:expr) => {{
-            if $mark {
-                $self.st.borrow_mut().customized = true;
+            if $mark && !std::mem::replace(&mut $self.st.borrow_mut().customized, true) {
+                crate::log(concat!("custom: ", stringify!($call))); // nx: which control sends this program to Windows' dialog
             }
             let c: IFileDialogCustomize = $self.real.cast()?;
             #[allow(unused_unsafe)]
@@ -898,7 +908,7 @@ mod com {
             custom!(self, true, |c: IFileDialogCustomize| c.AddMenu(id, *label))
         }
         fn AddPushButton(&self, id: u32, label: &PCWSTR) -> Result<()> {
-            custom!(self, true, |c: IFileDialogCustomize| c.AddPushButton(id, *label))
+            custom!(self, !holds_no_choice_we_drop(&exe_name()), |c: IFileDialogCustomize| c.AddPushButton(id, *label)) // nx: Edge
         }
         fn AddComboBox(&self, id: u32) -> Result<()> {
             custom!(self, true, |c: IFileDialogCustomize| c.AddComboBox(id))
@@ -913,10 +923,10 @@ mod com {
             custom!(self, true, |c: IFileDialogCustomize| c.AddEditBox(id, *text))
         }
         fn AddSeparator(&self, id: u32) -> Result<()> {
-            custom!(self, true, |c: IFileDialogCustomize| c.AddSeparator(id))
+            custom!(self, !holds_no_choice_we_drop(&exe_name()), |c: IFileDialogCustomize| c.AddSeparator(id)) // nx: Edge
         }
         fn AddText(&self, id: u32, text: &PCWSTR) -> Result<()> {
-            custom!(self, true, |c: IFileDialogCustomize| c.AddText(id, *text))
+            custom!(self, !holds_no_choice_we_drop(&exe_name()), |c: IFileDialogCustomize| c.AddText(id, *text)) // nx: Edge
         }
         fn SetControlLabel(&self, id: u32, label: &PCWSTR) -> Result<()> {
             custom!(self, false, |c: IFileDialogCustomize| c.SetControlLabel(id, *label))
@@ -961,7 +971,7 @@ mod com {
             custom!(self, false, |c: IFileDialogCustomize| c.SetSelectedControlItem(id, item))
         }
         fn StartVisualGroup(&self, id: u32, label: &PCWSTR) -> Result<()> {
-            custom!(self, true, |c: IFileDialogCustomize| c.StartVisualGroup(id, *label))
+            custom!(self, !holds_no_choice_we_drop(&exe_name()), |c: IFileDialogCustomize| c.StartVisualGroup(id, *label)) // nx: Edge
         }
         fn EndVisualGroup(&self) -> Result<()> {
             custom!(self, false, |c: IFileDialogCustomize| c.EndVisualGroup())
@@ -978,6 +988,38 @@ mod com {
     pub(super) mod tests {
         use super::*;
         use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+
+        /// nx: Edge's button for the phone does not send its uploads to Windows' dialog; no other program's button is dropped.
+        #[test]
+        fn only_edges_own_button_is_an_extra() {
+            assert!(holds_no_choice_we_drop("msedge.exe"));
+            assert!(holds_no_choice_we_drop("MSEdge.EXE"));
+            for other in ["chrome.exe", "msedgewebview2.exe", "SLDWORKS.exe", "WINWORD.EXE", ""] {
+                assert!(!holds_no_choice_we_drop(other), "{other}");
+            }
+        }
+
+        /// nx: here, in a program that is not Edge, each control still marks the dialog, and Windows' dialog is told of it.
+        #[test]
+        fn a_programs_own_controls_still_mean_windows_dialog() {
+            unsafe {
+                let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+                let add: [fn(&IFileDialogCustomize) -> Result<()>; 4] = [
+                    |c| unsafe { c.AddPushButton(7, w!("From my phone")) },
+                    |c| unsafe { c.StartVisualGroup(7, w!("")) },
+                    |c| unsafe { c.AddText(7, w!("a text")) },
+                    |c| unsafe { c.AddCheckButton(7, w!("a choice"), true) },
+                ];
+                for f in add {
+                    let d = windows_core::ComObject::new(Dialog::new(false).unwrap());
+                    assert!(!d.st.borrow().customized);
+                    let c: IFileDialogCustomize = d.to_interface();
+                    f(&c).unwrap();
+                    assert!(d.st.borrow().customized);
+                    assert!(c.GetControlState(7).is_ok(), "Windows' dialog has it");
+                }
+            }
+        }
 
         /// Issue 589: as Windows' dialog does, ours says no to IInspectable, IAgileObject and IMarshal from each of its
         /// interfaces, and still works.
