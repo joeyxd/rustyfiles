@@ -140,7 +140,7 @@ pub(crate) enum Act {
         address: Option<String>,
         #[serde(rename = "in")]
         inside: Option<String>,
-        #[serde(default)]
+        /// (said each time: a program is never started because nobody said whose hand it was)
         by: By,
     },
     Clip {
@@ -435,7 +435,7 @@ fn transfer(door: &Arc<Door>, hands: &Arc<dyn Hands>, kind: Transfer, things: Ve
         let mut made = tops(&pairs, &to);
         made.extend(here);
         let record = (!pairs.is_empty()).then(|| if move_ { Record::Move(pairs) } else { Record::Copy(pairs) });
-        Done { result, made, record, stayed: Vec::new() }
+        Done { result, made, record, stayed: Vec::new(), prints: HashMap::new() }
     };
     let to = door.jobs.with(&id, |j| j.to.clone()).flatten();
     launch(door, hands, &id, what, things, to, clash, false, work)
@@ -463,7 +463,7 @@ fn bin(door: &Arc<Door>, hands: &Arc<dyn Hands>, things: Vec<Thing>, act: &str, 
     let work = move |t: &Arc<Tracker>| {
         let result = fileops::delete_tracked(&paths, false, t.clone());
         let pairs = t.results.lock().unwrap().clone();
-        Done { result, made: pairs.iter().map(|(_, b)| b.clone()).collect(), record: (!pairs.is_empty()).then_some(Record::Bin(pairs)), stayed: Vec::new() }
+        Done { result, made: pairs.iter().map(|(_, b)| b.clone()).collect(), record: (!pairs.is_empty()).then_some(Record::Bin(pairs)), stayed: Vec::new(), prints: HashMap::new() }
     };
     launch(door, hands, &id, What::Bin, things, None, Clash::Ask, false, work)
 }
@@ -497,8 +497,8 @@ fn rename(door: &Arc<Door>, hands: &Arc<dyn Hands>, thing: Thing, name: String, 
     };
     let things = vec![path.clone()];
     let work = move |t: &Arc<Tracker>| match fileops::rename_tracked(&path, &name, t.clone()) {
-        Ok(true) => Done { result: Ok(true), made: vec![new.clone()], record: Some(Record::Rename(path, new)), stayed: Vec::new() },
-        result => Done { result, made: Vec::new(), record: None, stayed: Vec::new() },
+        Ok(true) => Done { result: Ok(true), made: vec![new.clone()], record: Some(Record::Rename(path, new)), stayed: Vec::new(), prints: HashMap::new() },
+        result => Done { result, made: Vec::new(), record: None, stayed: Vec::new(), prints: HashMap::new() },
     };
     launch(door, hands, &id, What::Rename, things, None, Clash::Ask, false, work)?;
     made_answer(door, id, true)
@@ -523,8 +523,8 @@ fn new_thing(door: &Arc<Door>, hands: &Arc<dyn Hands>, what: What, inside: &str,
     let things = vec![dir.clone()];
     let make = if file { rf_win::nx_flow::new_file_tracked } else { fileops::new_folder_tracked };
     let work = move |t: &Arc<Tracker>| match make(&dir, &name, t.clone()) {
-        Ok(p) => Done { result: Ok(true), made: vec![p.clone()], record: Some(if file { Record::NewFile(p) } else { Record::NewFolder(p) }), stayed: Vec::new() },
-        Err(e) => Done { result: Err(e), made: Vec::new(), record: None, stayed: Vec::new() },
+        Ok(p) => Done { result: Ok(true), made: vec![p.clone()], record: Some(if file { Record::NewFile(p) } else { Record::NewFolder(p) }), stayed: Vec::new(), prints: HashMap::new() },
+        Err(e) => Done { result: Err(e), made: Vec::new(), record: None, stayed: Vec::new(), prints: HashMap::new() },
     };
     launch(door, hands, &id, what, things, None, Clash::Ask, false, work)?;
     made_answer(door, id, true)
@@ -536,6 +536,8 @@ pub(crate) struct Done {
     made: Vec<PathBuf>,
     record: Option<Record>,
     stayed: Vec<(PathBuf, String)>,
+    /// How a thing looked the moment it was made, when that was well before the end of the job.
+    prints: HashMap<PathBuf, Option<u64>>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -620,7 +622,8 @@ fn finish(table: &Arc<Table>, hands: &Arc<dyn Hands>, id: &str, t: &Arc<Tracker>
         // (a file he worked on while the job still ran is not its source's twin any more: it is his already)
         Some(Record::Copy(pairs)) => pairs.iter().map(|(src, made)| Left { path: made.clone(), print: print(made).filter(|_| twin(src, made)), id: None }).collect(),
         Some(Record::Move(pairs)) => pairs.iter().map(|(_, made)| Left { path: made.clone(), print: print(made), id: id_of(made) }).collect(),
-        Some(Record::Made(all)) => all.iter().map(|made| Left { path: made.clone(), print: print(made), id: None }).collect(),
+        // (what he did to it while the job went on is his already)
+        Some(Record::Made(all)) => all.iter().map(|made| Left { path: made.clone(), print: done.prints.get(made).copied().unwrap_or_else(|| print(made)), id: None }).collect(),
         Some(Record::Rename(_, made) | Record::NewFolder(made) | Record::NewFile(made)) => vec![Left { path: made.clone(), print: None, id: id_of(made) }],
         _ => Vec::new(),
     };
@@ -628,7 +631,10 @@ fn finish(table: &Arc<Table>, hands: &Arc<dyn Hands>, id: &str, t: &Arc<Tracker>
         hands.record(record.clone());
     }
     let left = stayed.len();
+    let arrived = !done.made.is_empty();
+    let mut cut = None;
     table.end(id, |j| {
+        cut = j.clip.take();
         j.state = state;
         j.error = error;
         j.made = done.made;
@@ -637,6 +643,9 @@ fn finish(table: &Arc<Table>, hands: &Arc<dyn Hands>, id: &str, t: &Arc<Tracker>
         j.replaced = replaced;
         j.left = as_left;
     });
+    if let Some(seq) = cut.filter(|_| arrived) {
+        run::spent(hands, seq);
+    }
     match state {
         State::Partly => Err(anyhow::anyhow!("{left} stayed where they were")),
         _ => back,
@@ -1090,7 +1099,7 @@ fn take_back(t: &Arc<Tracker>, record: Record, replaced: Vec<Pair>, left: Vec<Le
             Err(e)
         }
     };
-    Done { result, made, record: None, stayed }
+    Done { result, made, record: None, stayed, prints: HashMap::new() }
 }
 
 fn job_do(door: &Arc<Door>, hands: &Arc<dyn Hands>, job: &str, what: Do) -> Answer {
@@ -1150,7 +1159,7 @@ fn resume_cut(door: &Arc<Door>, hands: &Arc<dyn Hands>, job: &str, cut: rf_win::
         let pairs = t.results.lock().unwrap().clone();
         let made = tops(&pairs, &dest);
         let record = (!pairs.is_empty()).then(|| if move_ { Record::Move(pairs) } else { Record::Copy(pairs) });
-        Done { result, made, record, stayed: Vec::new() }
+        Done { result, made, record, stayed: Vec::new(), prints: HashMap::new() }
     };
     launch(door, hands, job, what, things, Some(to), Clash::Ask, false, work)
 }

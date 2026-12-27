@@ -252,7 +252,9 @@ impl Reader<'_> {
     fn command(&self, line: &str, more: bool) -> Option<Read> {
         let mut readings = addrcmd::split_command(line);
         readings.retain(|r| !more || !r.args.is_empty());
-        let found = runcmd::find(&readings, &work_dir(self.inside.as_deref())).or_else(|| console(&readings))?;
+        // (a folder whose server sleeps is not where a program is looked for)
+        let dir = self.inside.as_deref().filter(|d| item::server(d).is_none_or(|s| rf_win::netprobe::answers(&s)));
+        let found = runcmd::find(&readings, &work_dir(dir)).or_else(|| console(&readings))?;
         let title = found.exe.file_name().map(|n| n.to_string_lossy().into_owned());
         Some(Read { address: Some(line.to_owned()), title, found: Some(found), ..Read::new(How::Command) })
     }

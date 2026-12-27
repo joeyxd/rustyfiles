@@ -156,6 +156,7 @@ struct Budgets {
 
 const BUDGETS: Budgets = Budgets { look: Duration::from_millis(300), look_reads: Duration::from_millis(200), rest: Duration::from_secs(2) };
 const LOOKS: usize = 16;
+const GOES: usize = 4;
 const WAITS: usize = 8;
 const DECODES: usize = 2;
 /// How often a client that waits is looked for: one that left does not keep its place.
@@ -167,6 +168,8 @@ pub struct Door {
     pages: Arc<pages::Pages>,
     drives: Arc<places::Drives>,
     looks: Gate,
+    /// The addresses' own: he types on a server that sleeps, and every letter asks about it.
+    goes: Gate,
     waits: Gate,
     decodes: Gate,
     budgets: Budgets,
@@ -180,9 +183,9 @@ impl Door {
     }
 
     fn with_budgets(sources: impl Sources, budgets: Budgets) -> Arc<Self> {
-        let (looks, waits, decodes) = (Gate::new(LOOKS), Gate::new(WAITS), Gate::new(DECODES));
+        let (looks, goes, waits, decodes) = (Gate::new(LOOKS), Gate::new(GOES), Gate::new(WAITS), Gate::new(DECODES));
         Arc::new(Self {
-            sources: Box::new(sources), pages: Arc::default(), drives: Arc::default(), looks, waits, decodes, budgets, jobs: Arc::default(),
+            sources: Box::new(sources), pages: Arc::default(), drives: Arc::default(), looks, goes, waits, decodes, budgets, jobs: Arc::default(),
             hands: OnceLock::new(),
         })
     }
@@ -253,7 +256,8 @@ impl Door {
     /// when it ends, so disks that hang can hold no more than those places.
     fn timed(self: &Arc<Self>, ask: Ask, deadline: Instant, gone: &dyn Fn() -> bool) -> Answer {
         let (gate, budget) = match &ask {
-            Ask::Look { .. } | Ask::Go { .. } => (&self.looks, self.budgets.look),
+            Ask::Look { .. } => (&self.looks, self.budgets.look),
+            Ask::Go { .. } => (&self.goes, self.budgets.look),
             Ask::Changes { since: Some(_), wait_ms, .. } => {
                 (&self.waits, Duration::from_millis(wait_ms.unwrap_or(MAX_WAIT_MS).min(MAX_WAIT_MS)) + self.budgets.rest)
             }
@@ -261,7 +265,9 @@ impl Door {
         };
         let started = Instant::now();
         let until = (started + budget).min(deadline);
-        let place = gate.enter(started).ok_or_else(|| fail(Code::Busy, "Too many looks at once, ask again"))?;
+        // (an address whose places are all held by a sleeping server is a slow one: it is answered with what is known)
+        let full = if matches!(ask, Ask::Go { .. }) { Code::Slow } else { Code::Busy };
+        let place = gate.enter(started).ok_or_else(|| fail(full, "Too many looks at once, ask again"))?;
         let (tx, rx) = sync_channel(1);
         let door = self.clone();
         let over = Arc::new(AtomicBool::new(false)); // nobody waits for the answer any more

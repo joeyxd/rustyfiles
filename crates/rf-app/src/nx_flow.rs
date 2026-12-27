@@ -6,6 +6,7 @@ use gpui::App;
 use serde_json::json;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
+use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, FindWindowW, GetWindowThreadProcessId, SMTO_ABORTIFHUNG, SMTO_BLOCK, SendMessageTimeoutW, WM_COPYDATA,
 };
@@ -30,7 +31,9 @@ fn offered(class: PCWSTR) -> bool {
 }
 
 unsafe fn ask(door: HWND) -> bool {
-    let mut text = json!({"v": 1, "type": "flow:open", "path": null, "select": null}).to_string().into_bytes();
+    // (after `until` this window opens its own: a stage that hears it late shows nothing)
+    let until = unsafe { GetTickCount64() } + u64::from(WAIT_MS);
+    let mut text = json!({"v": 1, "type": "flow:open", "path": null, "select": null, "until": until}).to_string().into_bytes();
     let data = COPYDATASTRUCT { dwData: MAGIC, cbData: text.len() as u32, lpData: text.as_mut_ptr().cast() };
     let mut answer = 0;
     // SAFETY: see `offered`
@@ -90,8 +93,9 @@ mod tests {
         // SAFETY: Windows gives the structure for the time of the message
         let (data, answer) = unsafe { (&*(lp.0 as *const COPYDATASTRUCT), GetWindowLongPtrW(hwnd, GWLP_USERDATA)) };
         let text = unsafe { std::slice::from_raw_parts(data.lpData.cast::<u8>(), data.cbData as usize) };
-        let said: serde_json::Value = serde_json::from_slice(text).unwrap_or_default();
-        if data.dwData == MAGIC && said == serde_json::json!({"v": 1, "type": "flow:open", "path": null, "select": null}) {
+        let mut said: serde_json::Value = serde_json::from_slice(text).unwrap_or_default();
+        let until = said.as_object_mut().and_then(|o| o.remove("until")).and_then(|u| u.as_u64()).unwrap_or(0);
+        if data.dwData == MAGIC && until > 0 && said == serde_json::json!({"v": 1, "type": "flow:open", "path": null, "select": null}) {
             RIGHT.fetch_add(1, Relaxed);
         }
         if answer >= 100 {

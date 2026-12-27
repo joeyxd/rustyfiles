@@ -79,11 +79,11 @@ pub fn reach(what: Outside, show: impl Fn(PathBuf, bool) + Send + 'static) -> Re
             _ => Ok(()),
         },
         Outside::Menu(target, at) => {
-            rf_win::nx_flow::menu(target, at, move |path| {
+            let open = rf_win::nx_flow::menu(target, at, move |path| {
                 let dir = path.is_dir();
                 show(path, dir);
             });
-            Ok(())
+            if open { Ok(()) } else { Err("Windows' last menu is still busy".into()) }
         }
     }
 }
@@ -101,15 +101,12 @@ fn read_again(door: &Arc<Door>, text: &str, inside: Option<PathBuf>) -> Result<R
     }).ok_or_else(|| fail(Code::Slow, "The disk did not answer in time"))
 }
 
-/// Files that are programs or start one: Max opens none of them.
-fn starts_something(path: &Path) -> bool {
-    const ENDS: [&str; 46] = [
-        "exe", "com", "bat", "cmd", "ps1", "psm1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta", "msi", "msp", "mst", "scr", "pif", "cpl", "msc",
-        "lnk", "url", "reg", "inf", "jar", "py", "pyw", "pyz", "rb", "pl", "sh", "ws", "wsc", "sct", "scf", "gadget", "application",
-        "appref-ms", "appinstaller", "msix", "msixbundle", "appx", "appxbundle", "settingcontent-ms", "chm", "website",
-    ];
+/// What Max may open by itself: pictures, films, sound and plain documents. Anything else may be a program, start one, or carry one in it.
+fn only_shows(path: &Path) -> bool {
+    const PAPERS: [&str; 12] = ["pdf", "txt", "md", "csv", "rtf", "epub", "docx", "xlsx", "pptx", "odt", "ods", "odp"];
     let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    ENDS.contains(&ext.as_str()) || Kind::of(false, &ext) == Kind::App
+    // (a drawing of the web may carry a script)
+    PAPERS.contains(&ext.as_str()) || (ext != "svg" && matches!(Kind::of(false, &ext), Kind::Image | Kind::Video | Kind::Audio))
 }
 
 pub(super) fn run(
@@ -138,8 +135,8 @@ pub(super) fn run(
     reached(hands, match what {
         What::Open if now.dir => Outside::Show { path, dir: true },
         // (by its own name and by its target's: a link may be called anything)
-        What::Open if max && (starts_something(Path::new(&now.name)) || starts_something(&real(&path))) => {
-            return Err(fail(Code::Denied, "Opening a program or a script is a person's act"));
+        What::Open if max && !(only_shows(Path::new(&now.name)) && only_shows(&real(&path))) => {
+            return Err(fail(Code::Denied, "Max opens pictures, films, sound and documents; the rest is a person's act"));
         }
         What::Open => Outside::Open(path),
         What::With if now.dir => return Err(fail(Code::BadRequest, "A folder is not opened with a program")),
@@ -170,6 +167,12 @@ fn there_now(paths: &[String]) -> Result<Vec<PathBuf>, Fail> {
         item::one(&path)?;
         Ok(path)
     }).collect()
+}
+
+pub(super) fn spent(hands: &Arc<dyn Hands>, seq: u32) {
+    if let Err(e) = hands.clip_spent(seq) {
+        log::warn!("a cut stays on the clipboard after its paste: {e:#}");
+    }
 }
 
 pub(super) fn clip(
@@ -214,8 +217,13 @@ pub(super) fn clip(
             }).collect::<Result<Vec<_>, Fail>>()?;
             let kind = if clip.cut { Transfer::Move } else { Transfer::Copy };
             let answer = transfer(door, hands, kind, things, to, Clash::Ask, act, by)?;
-            if clip.cut && let Err(e) = hands.clip_spent(clip.seq) {
-                log::warn!("a cut stays on the clipboard after its paste: {e:#}");
+            // (a cut is spent when something arrived, never by a paste that was stopped or failed; a small one may have ended already)
+            let id = door.jobs.same_act(act).filter(|_| clip.cut);
+            let over = id.and_then(|id| door.jobs.with(&id, |j| {
+                if j.state.ended() { !j.made.is_empty() } else { j.clip = Some(clip.seq); false }
+            }));
+            if over == Some(true) {
+                spent(hands, clip.seq);
             }
             Ok(answer)
         }

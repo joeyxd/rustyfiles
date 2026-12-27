@@ -115,6 +115,7 @@ type AskPassword<'a> = &'a dyn Fn(&Path, bool) -> Option<String>;
 fn unpack_all(t: &Arc<Tracker>, archives: &[PathBuf], to: Option<&Path>, own: bool, ask: AskPassword) -> Done {
     let (mut made, mut stayed, mut result) = (Vec::new(), Vec::new(), Ok(true));
     let mut password = None;
+    let mut prints: HashMap<PathBuf, Option<u64>> = HashMap::new();
     for archive in archives {
         let Some(dest) = to.or_else(|| archive.parent()) else { continue };
         if stopped(t) {
@@ -124,6 +125,11 @@ fn unpack_all(t: &Arc<Tracker>, archives: &[PathBuf], to: Option<&Path>, own: bo
         let went = unpack_one(t, archive, dest, own, &mut password, ask, &mut stayed);
         let new = t.results.lock().unwrap()[before..].to_vec();
         made.extend(tops(&new, dest));
+        // (as each looks now: what he does with it while the next archive waits, for a password say, is his. A folder this job goes on
+        // filling is looked at again.)
+        let filled: HashSet<&Path> = new.iter().filter_map(|(_, now)| now.parent()).flat_map(Path::ancestors).collect();
+        prints.iter_mut().filter(|(p, _)| filled.contains(p.as_path())).for_each(|(p, seen)| *seen = print(p));
+        prints.extend(new.iter().map(|(_, now)| (now.clone(), print(now))));
         match went {
             Ok(ok) => result = result.map(|all| all && ok),
             Err(_) if stopped(t) => break,
@@ -133,7 +139,7 @@ fn unpack_all(t: &Arc<Tracker>, archives: &[PathBuf], to: Option<&Path>, own: bo
         }
     }
     let all: Vec<PathBuf> = t.results.lock().unwrap().iter().map(|(_, now)| now.clone()).collect();
-    Done { result, made, record: (!all.is_empty()).then_some(Record::Made(all)), stayed }
+    Done { result, made, record: (!all.is_empty()).then_some(Record::Made(all)), stayed, prints }
 }
 
 fn sentence(e: &anyhow::Error) -> String {
@@ -169,8 +175,11 @@ fn unpack_one(
         password.clone_from(&opts.password);
     }
     let staging = Staging::new(dest)?;
-    let inner = staging.0.join("nx");
-    rf_archive::extract_with(archive, &inner, &opts, &mut progress(t), &|| stopped(t))?;
+    let inner = staging.0.join(".nx-in");
+    let stats = rf_archive::extract_with(archive, &inner, &opts, &mut progress(t), &|| stopped(t))?;
+    if stats.skipped > 0 {
+        stayed.push((archive.to_owned(), format!("{} links inside it were not extracted", stats.skipped)));
+    }
     let inside = || -> anyhow::Result<Vec<PathBuf>> { Ok(std::fs::read_dir(&inner)?.collect::<Result<Vec<_>, _>>()?.iter().map(|e| e.path()).collect()) };
     let mut items = inside()?;
     // (as the Explorer's own "smart" way: one thing inside needs no folder around it)
@@ -226,13 +235,28 @@ pub(super) fn pack(door: &Arc<Door>, hands: &Arc<dyn Hands>, things: &[Thing], t
     };
     let (things, dest) = (paths.clone(), to.clone());
     let work = move |t: &Arc<Tracker>| match pack_one(t, &paths, &to, &name, format) {
-        Ok(path) => Done { result: Ok(true), made: vec![path.clone()], record: Some(Record::Made(vec![path])), stayed: Vec::new() },
+        // (what is not in it is said: he may delete the originals next)
+        Ok(path) => Done { result: Ok(true), made: vec![path.clone()], record: Some(Record::Made(vec![path])), stayed: links(&paths), prints: HashMap::new() },
         Err(e) => {
             let result = if stopped(t) || e.is::<Cancelled>() { Ok(false) } else { Err(Told(format!("The archive could not be made: {e:#}")).into()) };
-            Done { result, made: Vec::new(), record: None, stayed: Vec::new() }
+            Done { result, made: Vec::new(), record: None, stayed: Vec::new(), prints: HashMap::new() }
         }
     };
     launch(door, hands, &id, What::Pack, things, Some(dest), Clash::Ask, false, work)
+}
+
+/// The links among the things and inside them, which the engine leaves out of an archive.
+fn links(things: &[PathBuf]) -> Vec<(PathBuf, String)> {
+    let (mut found, mut left) = (Vec::new(), things.to_vec());
+    while let Some(path) = left.pop() {
+        let Ok(m) = std::fs::symlink_metadata(&path) else { continue };
+        if m.file_attributes() & 0x400 != 0 {
+            found.push((path, "a link: it is not in the archive".to_string()));
+        } else if m.is_dir() && let Ok(inside) = std::fs::read_dir(&path) {
+            left.extend(inside.flatten().map(|e| e.path()));
+        }
+    }
+    found
 }
 
 /// Written under a name of the door's own (the engine would replace a `.part` file of his), and given its name at the end, never over

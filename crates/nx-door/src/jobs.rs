@@ -246,6 +246,8 @@ pub(crate) struct Job {
     /// What the job made, as it was when the job ended.
     pub left: Vec<crate::acts::Left>,
     pub cut: Option<Interrupted>,
+    /// The clipboard's number, when this job pastes a cut: spent once something arrived.
+    pub clip: Option<u32>,
 }
 
 pub(crate) fn ms(t: SystemTime) -> i64 {
@@ -261,7 +263,7 @@ impl Job {
         Job {
             id, act, by, what, title, op: None, state: State::Going, count, now: None, to, made: Vec::new(), stayed: Vec::new(), brings: 0,
             asking: None, error: None, started: now_ms(), ended: None, ended_at: None, begun: Instant::now(), ctl: None, stop_early: false,
-            items: (0, 0), record: None, replaced: Vec::new(), left: Vec::new(), cut: None,
+            items: (0, 0), record: None, replaced: Vec::new(), left: Vec::new(), cut: None, clip: None,
         }
     }
 

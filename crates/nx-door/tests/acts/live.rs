@@ -358,12 +358,17 @@ fn run_starts_only_what_go_answers_and_max_starts_no_program() {
         (json!({"what": "open", "path": r"C:\Windows\System32\cmd.exe", "by": "max"}), "denied"),
         (json!({"what": "address", "address": "ms-settings:display", "by": "max"}), "denied"),
         (json!({"what": "command", "address": "cmd", "by": "max"}), "denied"),
+        (json!({"what": "open", "path": f.file("b.ahk", b"x"), "by": "max"}), "denied"),
+        (json!({"what": "open", "path": f.file("b.svg", b"x"), "by": "max"}), "denied"),
+        (json!({"what": "open", "path": f.file("nothing", b"x"), "by": "max"}), "denied"),
         (json!({"what": "open", "path": doc, "by": "window"}), "bad_request"),
     ] {
         let (said, what) = run(request.clone());
         assert_eq!((said.as_str(), what.is_none()), (code, true), "{request}");
     }
     assert!(matches!(ok(json!({"what": "open", "path": doc, "by": "max"})), Outside::Open(_)), "a document is no program");
+    assert_eq!(ask(json!({"cmd": "run", "what": "command", "address": "cmd"}))["code"], "bad_request", "nobody said whose hand it is");
+    assert!(shell.outside.lock().unwrap().is_empty());
     // Windows' menu, at the pixel
     let menu = |request: Value| (ask(request)["code"].as_str().unwrap_or("ok").to_owned(), shell.outside.lock().unwrap().pop());
     assert!(matches!(menu(json!({"cmd": "menu", "paths": [doc], "folder": null, "x": 10.4, "y": -3})), (_, Some(Outside::Menu(ShellTarget::One(p), (10, -3)))) if p == doc));
@@ -371,4 +376,58 @@ fn run_starts_only_what_go_answers_and_max_starts_no_program() {
     assert!(matches!(menu(json!({"cmd": "menu", "paths": [], "folder": f.0, "x": 1, "y": 2})), (_, Some(Outside::Menu(ShellTarget::Background(p), _))) if p == f.0));
     assert_eq!(menu(json!({"cmd": "menu", "paths": [], "folder": null, "x": 1, "y": 2})).0, "bad_request");
     assert_eq!(menu(json!({"cmd": "menu", "paths": [f.0.join("none")], "folder": null, "x": 1, "y": 2})).0, "gone");
+}
+
+#[test]
+fn undo_of_an_unpack_leaves_what_he_did_while_it_waited() {
+    let (door, _) = door_with(false);
+    let direct = direct(&door);
+    let ask: Ask = &direct;
+    let (from, there) = (Folder::new(), Folder::new());
+    if !bin_here(&there) {
+        return;
+    }
+    let open = archive(&from, "open.zip", &[from.file("a.txt", b"one"), from.file("b.txt", b"two")], None);
+    let locked = archive(&from, "locked.zip", &[from.file("c.txt", b"three")], Some("word"));
+    let (id, q) = asks(ask, unpack(ask, &[&open, &locked], Some(&there.0), false), "password");
+    assert_eq!(names_in(&there.0), vec!["a.txt".to_string(), "b.txt".into()]);
+    std::fs::write(there.0.join("a.txt"), b"his own words").unwrap();
+    assert_eq!(ask(json!({"cmd": "answer", "job": id, "question": q["question"], "choice": "go", "text": "word"}))["ok"], true);
+    let job = wait(ask, &id, ended);
+    assert_eq!((&job["state"], names_in(&there.0).len()), (&json!("done"), 3), "{job}");
+    let taken = undo(ask, &job);
+    assert_eq!((&taken["state"], names_in(&there.0)), (&json!("partly"), vec!["a.txt".to_string()]), "{taken}");
+    assert_eq!(std::fs::read(there.0.join("a.txt")).unwrap(), b"his own words");
+}
+
+#[test]
+fn a_cut_stays_on_the_clipboard_when_its_paste_brings_nothing() {
+    let (door, shell) = door_with(false);
+    let direct = direct(&door);
+    let ask: Ask = &direct;
+    let (from, there) = (Folder::new(), Folder::new());
+    let file = from.file("a.txt", b"new");
+    there.file("a.txt", b"old");
+    assert_eq!(ask(json!({"cmd": "clip", "do": "cut", "paths": [file]})), json!({"ok": true}));
+    let (id, _) = asks(ask, json!({"cmd": "clip", "do": "paste", "to": there.0, "act": act(), "by": "hand"}), "exists");
+    assert!(shell.clip.lock().unwrap().is_some(), "nothing arrived yet");
+    ask(json!({"cmd": "job", "job": id, "do": "stop"}));
+    assert_eq!(wait(ask, &id, ended)["state"], "stopped");
+    assert!(file.exists() && shell.clip.lock().unwrap().is_some(), "he can paste it somewhere else");
+}
+
+#[test]
+fn a_link_left_out_of_an_archive_is_said() {
+    let (door, _) = door_with(false);
+    let direct = direct(&door);
+    let ask: Ask = &direct;
+    let (f, behind) = (Folder::new(), Folder::new());
+    let dir = f.dir("Fotos");
+    std::fs::write(dir.join("uno.txt"), b"uno").unwrap();
+    let link = dir.join("otras");
+    assert!(std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&link).arg(&behind.0).output().unwrap().status.success());
+    let job = done(ask, json!({"cmd": "pack", "things": [thing(ask, &dir)], "to": f.0, "name": "Fotos.zip", "act": act(), "by": "hand"}));
+    assert_eq!((&job["state"], &job["stayed"][0]["path"], job["stayed"].as_array().unwrap().len()), (&json!("partly"), &json!(link), 1), "{job}");
+    assert!(f.0.join("Fotos.zip").exists());
+    std::fs::remove_dir(&link).unwrap();
 }
