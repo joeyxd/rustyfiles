@@ -77,7 +77,8 @@ All new functionality follows these principles:
 
 | File | Why |
 |---|---|
-| `crates/rf-app/src/lib.rs` | Our modules, the smaller minimum window, `--control`, the start of the Look and the control door; `main` hands rf-settings our step of the settings load (`NX_MIGRATE`) |
+| `crates/rf-app/src/lib.rs` | Our modules, the smaller minimum window, `--control`, the start of the Look and the control door; `main` hands rf-settings our step of the settings load (`NX_MIGRATE`); a start that is Win+E is offered to Nitro's stage first (`nx_flow::taken`) |
+| `crates/rf-app/src/shell/keylayer.rs` (`open_files_window`) | Win+E caught by our own keys: what opened the window is handed to `nx_flow::first`, which asks Nitro's stage and runs it on a no |
 | `crates/rf-app/src/workspace.rs` | Icon tabs, the switches in the title bar, the Look's wash behind the window; for Flow mini, none of the whole window's bars, and its sheet around the list |
 | `crates/rf-app/src/picker.rs` | Flow mini (`nx_mini.rs`, `nx_mini/`): `ask` and `sheet` are child modules of it, for the answer's private parts; `begin` prepares what the window shows, `open_window` opens it small. `nx_mini::ON` = false gives the old window back |
 | `crates/rf-app/src/settings.rs` | The glass values from the Look, and the Look in the shared colours of tooltips, inputs and dialogs (`apply_window_theme`) |
@@ -97,11 +98,11 @@ All new functionality follows these principles:
 | `crates/rf-app/src/addons_page.rs` | No add-on that stands in for Nitro's own bar, wallpaper or desktop; no switch that only its Dock reads |
 | `crates/rf-app/src/suggest.rs` | Quick setup does not offer upstream's Dock and HyperGlass; no invitation to its Discord server or to review it |
 | `crates/rf-ui/src/input/layout.rs` | A box with an ink of its own has its placeholder in that ink: Flow mini's boxes are dark in both of Windows' themes |
-| `crates/rf-win/src/lib.rs` | The module of our private pipe; `nx_mini.rs`, what Flow mini asks of Windows |
+| `crates/rf-win/src/lib.rs` | The module of our private pipe; `nx_mini.rs`, what Flow mini asks of Windows; `nx_flow.rs`, what Flow's verbs ask of it (addresses, the clipboard's files, Windows' menu) |
 | `crates/rf-win/src/lib.rs`, `nx_engine.rs`, `nx_engine_tests.rs` | Door transfer options, bin prediction, swap and rollback, worker tests |
 | `crates/rf-win/src/fastcopy.rs` | Door swaps at rename and staged copy commit, resume, space, vanished destination and shell fallback |
 | `crates/rf-win/src/fastrecycle.rs` | A run of swaps counts the bin once and tells it once a second (`nx_engine::held`, `tell_bin`); without a `Keep`, as before |
-| `crates/rf-win/src/fileops.rs`, `nx_shell.rs` | Optional tracker fields, quiet shell passes, caller decisions and tracked rename and folder creation |
+| `crates/rf-win/src/fileops.rs`, `nx_shell.rs` | Optional tracker fields, quiet shell passes, caller decisions and tracked rename, folder and file creation |
 | `crates/rf-core/src/entry.rs` | `plain_letter` also knows the Spanish and Portuguese letters, so every search finds "canción" by "cancion" |
 | `crates/rf-win/src/thumbs.rs` | `picture_for_door`: a file's own picture for the door, without a foreign thumbnail DLL for a common picture |
 | `crates/rf-win/src/drives.rs` | `kind_of` is visible to the door |

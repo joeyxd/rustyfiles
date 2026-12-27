@@ -47,11 +47,12 @@ impl Drop for Folder {
 
 pub struct TestSources {
     pub last: Box<dyn Fn() -> Vec<PathBuf> + Send + Sync>,
+    pub alias: Box<dyn Fn(&str) -> Option<String> + Send + Sync>,
 }
 
 impl Default for TestSources {
     fn default() -> Self {
-        Self { last: Box::new(Vec::new) }
+        Self { last: Box::new(Vec::new), alias: Box::new(|_| None) }
     }
 }
 
@@ -73,6 +74,9 @@ impl Sources for TestSources {
     }
     fn scorer(&self, _: &str) -> Box<dyn Fn(&str) -> Option<i32> + Sync> {
         Box::new(|_| None)
+    }
+    fn alias(&self, text: &str) -> Option<String> {
+        (self.alias)(text)
     }
 }
 

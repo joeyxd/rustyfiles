@@ -1,6 +1,12 @@
-//! nx: The verbs of the door that DO (DOOR.md 4): copy, move, bin, rename, new_folder, undo of a job, jobs, answer and job. The checks
+//! nx: The verbs of the door that DO (DOOR.md 4, LIVE.md 1): copy, move, bin, rename, new_folder, new_file, undo of a job, jobs, answer
+//! and job; `acts/pack.rs` has unpack and pack, `acts/run.rs` what opens something: run, menu and the clipboard. The checks
 //! run here, on the client's thread, right before the start; the work is an ordinary operation of the Status Center (`Hands::start`)
 //! on the engine that exists, with the door's own questions in its tracker.
+
+#[path = "acts/pack.rs"]
+mod pack;
+#[path = "acts/run.rs"]
+mod run;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::os::windows::fs::MetadataExt;
@@ -18,8 +24,11 @@ use serde_json::{Value, json};
 use crate::item::{self, Item};
 use crate::jobs::{Asked, Begun, By, Choice, Do, Each, Fit, Hands, Pair, Record, Rule, Start, State, Table, THINGS, What, WindowAsk, ms};
 use crate::{Answer, Code, Door, Fail, fail};
+pub use run::{Outside, reach};
 
-pub(crate) const VERBS: [&str; 8] = ["copy", "move", "bin", "rename", "new_folder", "jobs", "answer", "job"];
+pub(crate) const VERBS: [&str; 14] = [
+    "copy", "move", "bin", "rename", "new_folder", "jobs", "answer", "job", "run", "unpack", "pack", "clip", "menu", "new_file",
+];
 /// How long `rename` and `new_folder` wait for what they make.
 const MADE_WAIT: Duration = Duration::from_secs(2);
 const LISTED: usize = 200;
@@ -40,6 +49,22 @@ pub(crate) enum Clash {
     Ask,
     KeepBoth,
     Skip,
+}
+
+/// A password as it was typed: no log, no list and no error of the door says it.
+pub(crate) struct Secret(String);
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("(not shown)")
+    }
+}
+
+impl<'de> Deserialize<'de> for Secret {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        // (the plain error would quote what it was given)
+        String::deserialize(d).map(Secret).map_err(|_| serde::de::Error::custom("text must be a text"))
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -84,6 +109,58 @@ pub(crate) enum Act {
         #[serde(default)]
         by: By,
     },
+    NewFile {
+        #[serde(rename = "in")]
+        inside: String,
+        name: String,
+        act: String,
+        #[serde(default)]
+        by: By,
+    },
+    Unpack {
+        things: Vec<Thing>,
+        to: Option<String>,
+        #[serde(default)]
+        own: bool,
+        act: String,
+        #[serde(default)]
+        by: By,
+    },
+    Pack {
+        things: Vec<Thing>,
+        to: String,
+        name: String,
+        act: String,
+        #[serde(default)]
+        by: By,
+    },
+    Run {
+        what: run::What,
+        path: Option<String>,
+        address: Option<String>,
+        #[serde(rename = "in")]
+        inside: Option<String>,
+        #[serde(default)]
+        by: By,
+    },
+    Clip {
+        #[serde(rename = "do")]
+        what: run::Clipboard,
+        #[serde(default)]
+        paths: Vec<String>,
+        to: Option<String>,
+        act: Option<String>,
+        #[serde(default)]
+        by: By,
+    },
+    /// (a point as the page has it, which may be between two pixels)
+    Menu {
+        #[serde(default)]
+        paths: Vec<String>,
+        folder: Option<String>,
+        x: f64,
+        y: f64,
+    },
     Undo {
         job: String,
         act: String,
@@ -100,6 +177,7 @@ pub(crate) enum Act {
         choice: String,
         #[serde(default)]
         each: Vec<Each>,
+        text: Option<Secret>,
         #[serde(default)]
         by: By,
     },
@@ -116,7 +194,13 @@ pub(crate) fn run(door: &Arc<Door>, hands: &Arc<dyn Hands>, act: Act, deadline: 
         Act::Move { things, to, clash, act, by } => transfer(door, hands, Transfer::Move, things, &to, clash, &act, by),
         Act::Bin { things, act, by } => bin(door, hands, things, &act, by),
         Act::Rename { thing, name, act, by } => rename(door, hands, thing, name, &act, by),
-        Act::NewFolder { inside, name, act, by } => new_folder(door, hands, &inside, name, &act, by),
+        Act::NewFolder { inside, name, act, by } => new_thing(door, hands, What::NewFolder, &inside, name, &act, by),
+        Act::NewFile { inside, name, act, by } => new_thing(door, hands, What::NewFile, &inside, name, &act, by),
+        Act::Unpack { things, to, own, act, by } => pack::unpack(door, hands, &things, to.as_deref(), own, &act, by),
+        Act::Pack { things, to, name, act, by } => pack::pack(door, hands, &things, &to, name, &act, by),
+        Act::Run { what, path, address, inside, by } => run::run(door, hands, what, path.as_deref(), address.as_deref(), inside.as_deref(), by),
+        Act::Clip { what, paths, to, act, by } => run::clip(door, hands, what, &paths, to.as_deref(), act.as_deref(), by),
+        Act::Menu { paths, folder, x, y } => run::menu(hands, &paths, folder.as_deref(), (x.round() as i32, y.round() as i32)),
         Act::Undo { job, act, by } => undo(door, hands, &job, &act, by),
         Act::Jobs { since, wait_ms } => {
             let wait = crate::at_most("wait_ms", wait_ms.map(|ms| ms as usize), crate::MAX_WAIT_MS as usize, crate::MAX_WAIT_MS as usize)?;
@@ -125,12 +209,12 @@ pub(crate) fn run(door: &Arc<Door>, hands: &Arc<dyn Hands>, act: Act, deadline: 
             let end = (Instant::now() + Duration::from_millis(wait as u64)).min(deadline.checked_sub(Duration::from_millis(500)).unwrap_or(deadline));
             Ok(door.jobs.jobs(hands, since.as_deref(), end, gone))
         }
-        Act::Answer { job, question, choice, each, by } => {
+        Act::Answer { job, question, choice, each, text, by } => {
             person(by)?;
             if job.starts_with('w') {
                 return Err(fail(Code::Denied, "A question of the Explorer's own window is answered there"));
             }
-            door.jobs.answer(&job, &question, &choice, &each, by)?;
+            door.jobs.answer(&job, &question, &choice, &each, text.map(|t| t.0), by)?;
             Ok(json!({}))
         }
         Act::Job { job, what } => job_do(door, hands, &job, what),
@@ -420,7 +504,8 @@ fn rename(door: &Arc<Door>, hands: &Arc<dyn Hands>, thing: Thing, name: String, 
     made_answer(door, id, true)
 }
 
-fn new_folder(door: &Arc<Door>, hands: &Arc<dyn Hands>, inside: &str, name: String, act: &str, by: By) -> Answer {
+/// `new_folder` and `new_file`.
+fn new_thing(door: &Arc<Door>, hands: &Arc<dyn Hands>, what: What, inside: &str, name: String, act: &str, by: By) -> Answer {
     named(act, by)?;
     if let Some(id) = door.jobs.same_act(act) {
         return made_answer(door, id, false);
@@ -429,17 +514,19 @@ fn new_folder(door: &Arc<Door>, hands: &Arc<dyn Hands>, inside: &str, name: Stri
     if let Some(why) = bad_name(&name) {
         return Err(fail(Code::BadName, why));
     }
-    let title = format!("A new folder {name} in {}", dir.display());
-    let id = match door.jobs.begin(Some(act), by, What::NewFolder, title, Some(dir.clone()), 1, 0)? {
+    let file = what == What::NewFile;
+    let title = format!("A new {} {name} in {}", if file { "file" } else { "folder" }, dir.display());
+    let id = match door.jobs.begin(Some(act), by, what, title, Some(dir.clone()), 1, 0)? {
         Begun::Same(id) => return made_answer(door, id, false),
         Begun::New(id) => id,
     };
     let things = vec![dir.clone()];
-    let work = move |t: &Arc<Tracker>| match fileops::new_folder_tracked(&dir, &name, t.clone()) {
-        Ok(p) => Done { result: Ok(true), made: vec![p.clone()], record: Some(Record::NewFolder(p)), stayed: Vec::new() },
+    let make = if file { rf_win::nx_flow::new_file_tracked } else { fileops::new_folder_tracked };
+    let work = move |t: &Arc<Tracker>| match make(&dir, &name, t.clone()) {
+        Ok(p) => Done { result: Ok(true), made: vec![p.clone()], record: Some(if file { Record::NewFile(p) } else { Record::NewFolder(p) }), stayed: Vec::new() },
         Err(e) => Done { result: Err(e), made: Vec::new(), record: None, stayed: Vec::new() },
     };
-    launch(door, hands, &id, What::NewFolder, things, None, Clash::Ask, false, work)?;
+    launch(door, hands, &id, what, things, None, Clash::Ask, false, work)?;
     made_answer(door, id, true)
 }
 
@@ -469,6 +556,17 @@ fn launch(
     }
     job_of(id.to_owned())
 }
+
+/// An error whose sentence is already for a person.
+#[derive(Debug)]
+struct Told(String);
+
+impl std::fmt::Display for Told {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+impl std::error::Error for Told {}
 
 fn why(question: Option<Question>) -> String {
     match question {
@@ -500,7 +598,9 @@ fn finish(table: &Arc<Table>, hands: &Arc<dyn Hands>, id: &str, t: &Arc<Tracker>
                 Ok(false)
             } else {
                 let text = format!("{e:#}");
-                let (code, sentence) = if text.contains("destination gone") {
+                let (code, sentence) = if let Some(told) = e.downcast_ref::<Told>() {
+                    (Code::Denied, told.0.clone())
+                } else if text.contains("destination gone") {
                     (Code::Gone, "The folder it was going to is gone".to_string())
                 } else {
                     (Code::Denied, format!("Windows could not do it: {text}"))
@@ -520,7 +620,8 @@ fn finish(table: &Arc<Table>, hands: &Arc<dyn Hands>, id: &str, t: &Arc<Tracker>
         // (a file he worked on while the job still ran is not its source's twin any more: it is his already)
         Some(Record::Copy(pairs)) => pairs.iter().map(|(src, made)| Left { path: made.clone(), print: print(made).filter(|_| twin(src, made)), id: None }).collect(),
         Some(Record::Move(pairs)) => pairs.iter().map(|(_, made)| Left { path: made.clone(), print: print(made), id: id_of(made) }).collect(),
-        Some(Record::Rename(_, made) | Record::NewFolder(made)) => vec![Left { path: made.clone(), print: None, id: id_of(made) }],
+        Some(Record::Made(all)) => all.iter().map(|made| Left { path: made.clone(), print: print(made), id: None }).collect(),
+        Some(Record::Rename(_, made) | Record::NewFolder(made) | Record::NewFile(made)) => vec![Left { path: made.clone(), print: None, id: id_of(made) }],
         _ => Vec::new(),
     };
     if let Some(record) = &done.record {
@@ -725,15 +826,21 @@ pub(crate) fn print(path: &Path) -> Option<u64> {
     Some(h.finish())
 }
 
+/// Whether a file is there with nothing written in it.
+fn empty_file(p: &Path) -> bool {
+    std::fs::symlink_metadata(p).is_ok_and(|m| m.is_file() && m.len() == 0)
+}
+
 /// The things of a record that are not as the job left them.
 fn not_as_left(record: &Record, left: &[Left]) -> Vec<PathBuf> {
     let others = || left.iter().filter(|l| still(l).is_err()).map(|l| l.path.clone()).collect::<Vec<_>>();
     let gone = |p: &Path| std::fs::symlink_metadata(p).is_err();
     match record {
-        Record::Copy(_) | Record::Move(_) => left.iter().filter(|l| l.print.is_none() || print(&l.path) != l.print).map(|l| l.path.clone()).collect(),
+        Record::Copy(_) | Record::Move(_) | Record::Made(_) => left.iter().filter(|l| l.print.is_none() || print(&l.path) != l.print).map(|l| l.path.clone()).collect(),
         Record::Bin(pairs) => pairs.iter().filter(|(_, b)| gone(b)).map(|(o, _)| o.clone()).collect(),
         Record::Rename(..) => others(),
         Record::NewFolder(p) => if std::fs::read_dir(p).map_or(true, |mut r| r.next().is_some()) { vec![p.clone()] } else { others() },
+        Record::NewFile(p) => if empty_file(p) { others() } else { vec![p.clone()] },
     }
 }
 
@@ -877,10 +984,10 @@ fn take_back(t: &Arc<Tracker>, record: Record, replaced: Vec<Pair>, left: Vec<Le
         r
     };
     let result = match record {
-        Record::Copy(_) => {
+        Record::Copy(_) | Record::Made(_) => {
             let (go, changed): (Vec<_>, Vec<_>) = left.into_iter().partition(|l| l.print.is_some() && print(&l.path) == l.print);
             stayed.extend(changed.into_iter().map(|Left { path: p, .. }| {
-                let why = if std::fs::symlink_metadata(&p).is_err() { "it is no longer there" } else { "it changed since the copy, so it is his" };
+                let why = if std::fs::symlink_metadata(&p).is_err() { "it is no longer there" } else { "it changed since it was made, so it is his" };
                 (p, why.to_string())
             }));
             let go: Vec<PathBuf> = go.into_iter().map(|l| l.path).collect();
@@ -955,6 +1062,18 @@ fn take_back(t: &Arc<Tracker>, record: Record, replaced: Vec<Pair>, left: Vec<Le
                 // (Windows takes only an empty folder this way: what he puts in it at this moment cannot go with it)
                 Ok(true)
             } else {
+                to_bin(&[p], &mut made)
+            }
+        }
+        Record::NewFile(p) => {
+            if let Some(why) = left.first().and_then(|l| still(l).err()) {
+                stayed.push((p, why));
+                Ok(true)
+            } else if !empty_file(&p) {
+                stayed.push((p, "something is written in it now, so it stays".into()));
+                Ok(true)
+            } else {
+                // (to the bin: what he writes in it at this moment is not lost)
                 to_bin(&[p], &mut made)
             }
         }

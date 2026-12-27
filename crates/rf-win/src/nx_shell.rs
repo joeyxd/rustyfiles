@@ -134,6 +134,26 @@ pub fn new_folder_tracked(dir: &Path, name: &str, t: Arc<Tracker>) -> anyhow::Re
     Ok(p)
 }
 
+/// An empty file; a taken name gets a number.
+pub fn new_file_tracked(dir: &Path, name: &str, t: Arc<Tracker>) -> anyhow::Result<PathBuf> {
+    let name = Path::new(name);
+    let stem = name.file_stem().unwrap_or_default().to_string_lossy();
+    let ext = name.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    loop {
+        let p = unique_name(dir, &stem, &ext);
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&p) {
+            // (somebody took the name this moment)
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && p.exists() => continue,
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                require(&t, Admin, std::slice::from_ref(&p))?;
+                new_item_by_shell(&p, false)?;
+            }
+            r => drop(r?),
+        }
+        return Ok(p);
+    }
+}
+
 pub(crate) fn delete_tracked_worker(
     paths: &[PathBuf], permanent: bool, t: Arc<Tracker>, too_large: impl Fn(&Path) -> bool,
 ) -> anyhow::Result<bool> {

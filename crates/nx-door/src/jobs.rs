@@ -10,6 +10,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use parking_lot::{Condvar, Mutex, MutexGuard};
 use rf_win::fastcopy::{Conflict, Interrupted, Resolve};
 use rf_win::fileops::{ByteProgress, Held, NoRoom, Tracker};
+pub use rf_win::nx_flow::Clip;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -54,6 +55,9 @@ pub enum What {
     Bin,
     Rename,
     NewFolder,
+    NewFile,
+    Unpack,
+    Pack,
     Undo,
     Other,
 }
@@ -87,6 +91,9 @@ pub enum Record {
     /// (old path, new path)
     Rename(PathBuf, PathBuf),
     NewFolder(PathBuf),
+    NewFile(PathBuf),
+    /// What unpack or pack made.
+    Made(Vec<PathBuf>),
 }
 
 /// An act to run as an ordinary operation of the Status Center, owned by no window.
@@ -113,6 +120,8 @@ pub enum WindowAsk {
     InUse(Vec<PathBuf>, Held),
     NoRoom(PathBuf, u64, u64),
     ForGood(Vec<PathBuf>),
+    /// The password of an archive; whether one was tried already and was wrong.
+    Password(PathBuf, bool),
 }
 
 /// The window's answer.
@@ -120,6 +129,8 @@ pub enum Said {
     Exists(Option<Vec<Resolve>>),
     Yes(bool),
     Room(NoRoom),
+    /// (never shown, logged or kept: `None`, he left it)
+    Password(Option<String>),
 }
 
 /// An operation of the Status Center as its list knows it.
@@ -148,6 +159,19 @@ pub trait Hands: Send + Sync + 'static {
     fn take_record(&self, record: &Record) -> bool;
     /// Opens the question in the Explorer's window; the answer goes to `back`.
     fn window_ask(&self, op: u64, ask: WindowAsk, back: Back) -> LetGo;
+    /// Opens or runs something outside the door (`run`, `menu`); the words of a refusal. See [`crate::reach`].
+    fn outside(&self, what: crate::Outside) -> Result<(), String>;
+
+    /// The clipboard's files. (Here so that the tests have a clipboard of their own, and never touch his.)
+    fn clip_put(&self, paths: Vec<PathBuf>, cut: bool) -> anyhow::Result<()> {
+        rf_win::nx_flow::clip_put(paths, cut)
+    }
+    fn clip_look(&self) -> anyhow::Result<Option<Clip>> {
+        rf_win::nx_flow::clip_look()
+    }
+    fn clip_spent(&self, seq: u32) -> anyhow::Result<()> {
+        rf_win::nx_flow::clip_spent(seq)
+    }
 }
 
 #[derive(Clone)]
@@ -164,6 +188,7 @@ pub(crate) enum Rule {
     NoRoom,
     ForGood,
     Admin,
+    Password,
 }
 
 pub(crate) enum Choice {
@@ -172,6 +197,7 @@ pub(crate) enum Choice {
     Yes,
     No,
     Room(NoRoom),
+    Password(String),
     Stop,
 }
 
@@ -518,13 +544,14 @@ impl Table {
                 Said::Yes(true) => Choice::Yes,
                 Said::Yes(false) => Choice::No,
                 Said::Room(r) => Choice::Room(r),
+                Said::Password(p) => p.filter(|p| !p.is_empty()).map_or(Choice::No, Choice::Password),
             });
             table.moved.notify_all();
         })
     }
 
     /// The stage's answer. The first answer counts: a question that is no longer the one asked is `changed`.
-    pub fn answer(&self, id: &str, question: &str, choice: &str, each: &[Each], by: By) -> Result<(), Fail> {
+    pub fn answer(&self, id: &str, question: &str, choice: &str, each: &[Each], text: Option<String>, by: By) -> Result<(), Fail> {
         let mut inner = self.lock();
         let job = inner.job(id).ok_or_else(|| fail(Code::Gone, format!("There is no job {id}")))?;
         let asking = job.asking.as_mut().filter(|a| a.id.to_string() == question && a.answer.is_none())
@@ -537,6 +564,9 @@ impl Table {
         };
         if !each.is_empty() && !matches!(asking.rule, Rule::Exists { .. }) {
             return bad("Only a question about names takes each".into());
+        }
+        if text.is_some() && !matches!(asking.rule, Rule::Password) {
+            return bad("Only a question about a password takes text".into());
         }
         let answer = match &asking.rule {
             Rule::Exists { dsts, kept, shown, fixed, replace } => {
@@ -576,6 +606,11 @@ impl Table {
             }
             Rule::InUse => yes_no("again", "skip")?,
             Rule::Admin => yes_no("go", "skip")?,
+            Rule::Password => match (yes_no("go", "skip")?, text.filter(|t| !t.is_empty())) {
+                (Choice::Yes, Some(text)) => Choice::Password(text),
+                (Choice::Yes, None) => return bad("go needs the password in text".into()),
+                (no, _) => no,
+            },
             Rule::ForGood => match yes_no("delete", "keep")? {
                 Choice::Yes if by == By::Max => return Err(fail(Code::Denied, "Deleting for good is a person's answer")),
                 c => c,
@@ -722,11 +757,11 @@ mod tests {
             j.asking = Some(Asking { id: 1, kind: "exists", body: json!({}), rule, answer: None, window: None, let_go: None });
         });
         ask(&table);
-        table.answer(&id, "1", "replace", &[], By::Hand).unwrap();
+        table.answer(&id, "1", "replace", &[], None, By::Hand).unwrap();
         let Some(Some(Choice::Resolve(all, lost))) = table.with(&id, |j| j.asking.take().unwrap().answer) else { panic!() };
         assert_eq!((all, lost), (vec![Resolve::Replace; 3], vec![dsts[1].clone()]), "the third is left to the engine, which keeps it or leaves it");
         ask(&table);
-        assert_eq!(table.answer(&id, "1", "replace", &[], By::Max).unwrap_err().code, Code::Denied);
+        assert_eq!(table.answer(&id, "1", "replace", &[], None, By::Max).unwrap_err().code, Code::Denied);
     }
 
     #[test]

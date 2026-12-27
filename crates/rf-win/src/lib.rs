@@ -54,6 +54,7 @@ pub mod fastdelete;
 pub mod fastrecycle;
 pub mod fileops;
 pub mod nx_engine; // nx: worker choices and replacement records
+pub mod nx_flow; // nx: what Flow's verbs ask of Windows
 pub mod nx_mini; // nx: what the small file window asks of Windows
 pub mod foldersize;
 pub mod everything;

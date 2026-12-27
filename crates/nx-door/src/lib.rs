@@ -1,5 +1,6 @@
-//! nx: The verbs of the control door that LOOK: places, look, inside, find, picture, details, changes; and those that DO (`acts`): copy,
-//! move, bin, rename, new_folder, undo of a job, jobs, answer, job. The contract is Nitro's `product/flow/explorer/DOOR.md`. Looking
+//! nx: The verbs of the control door that LOOK: places, look, inside, find, picture, details, changes, go; and those that DO (`acts`):
+//! copy, move, bin, rename, new_folder, undo of a job, jobs, answer, job, run, unpack, pack, clip, menu, new_file. The contract is
+//! Nitro's `product/flow/explorer/DOOR.md`, and `LIVE.md` beside it for `go` and what comes after `job`. Looking
 //! never touches a file and never waits for the window: a verb runs on a thread of the door's own, beside the client's, so that a disk
 //! that does not answer costs its budget and no more.
 #![cfg(windows)]
@@ -8,6 +9,7 @@ mod acts;
 mod changes;
 mod details;
 mod gate;
+mod go;
 mod item;
 mod jobs;
 mod kind;
@@ -31,7 +33,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use gate::Gate;
-pub use jobs::{Back, By, Do, Fit, Hands, LetGo, NOBODY, Pair, Record, Said, Start, State, What, WindowAsk, WindowJob, Work};
+pub use acts::{Outside, reach};
+pub use jobs::{Back, By, Clip, Do, Fit, Hands, LetGo, NOBODY, Pair, Record, Said, Start, State, What, WindowAsk, WindowJob, Work};
 
 /// What only the running Explorer knows. Called on the door's threads, never on the window's.
 pub trait Sources: Send + Sync + 'static {
@@ -46,6 +49,10 @@ pub trait Sources: Send + Sync + 'static {
     fn index_on(&self) -> bool;
     /// How well a file's name answers `words` in the Explorer's own search (higher is better, `None`: it does not).
     fn scorer(&self, words: &str) -> Box<dyn Fn(&str) -> Option<i32> + Sync>;
+    /// The path of a folder's alias of the Explorer's (`@work`, `@work\sub`), if there is one.
+    fn alias(&self, _text: &str) -> Option<String> {
+        None
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -95,7 +102,7 @@ fn render(answer: Answer) -> String {
 
 type Answer = Result<Value, Fail>;
 
-const VERBS: [&str; 7] = ["places", "look", "inside", "find", "picture", "details", "changes"];
+const VERBS: [&str; 8] = ["places", "look", "inside", "find", "picture", "details", "changes", "go"];
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -128,6 +135,14 @@ enum Ask {
     Picture { path: String, px: Option<u32> },
     Details { path: String },
     Changes { paths: Vec<String>, since: Option<String>, wait_ms: Option<u64> },
+    Go {
+        text: String,
+        #[serde(rename = "in")]
+        inside: Option<String>,
+        count: Option<usize>,
+        #[serde(skip)]
+        so_far: go::SoFar,
+    },
 }
 
 /// How long the verbs may take. The contract's own, and longer ones for tests on a busy PC.
@@ -221,7 +236,14 @@ impl Door {
             return None;
         }
         let answer = match serde_json::from_str(line) {
-            Ok(ask) => self.timed(ask, deadline, gone),
+            Ok(ask) => match &ask {
+                // (an address is never held: what there is when its time is over, is the answer)
+                Ask::Go { so_far, .. } => {
+                    let so_far = so_far.clone();
+                    so_far.instead_of(self.timed(ask, deadline, gone))
+                }
+                _ => self.timed(ask, deadline, gone),
+            },
             Err(e) => Err(fail(Code::BadRequest, format!("Invalid control request: {e}"))),
         };
         Some(render(answer))
@@ -231,7 +253,7 @@ impl Door {
     /// when it ends, so disks that hang can hold no more than those places.
     fn timed(self: &Arc<Self>, ask: Ask, deadline: Instant, gone: &dyn Fn() -> bool) -> Answer {
         let (gate, budget) = match &ask {
-            Ask::Look { .. } => (&self.looks, self.budgets.look),
+            Ask::Look { .. } | Ask::Go { .. } => (&self.looks, self.budgets.look),
             Ask::Changes { since: Some(_), wait_ms, .. } => {
                 (&self.waits, Duration::from_millis(wait_ms.unwrap_or(MAX_WAIT_MS).min(MAX_WAIT_MS)) + self.budgets.rest)
             }
@@ -288,6 +310,11 @@ impl Door {
             }
             Ask::Picture { path, px } => picture::picture(&path, px.unwrap_or(256), &self.decodes, until),
             Ask::Details { path } => details::details(&path, reading),
+            Ask::Go { text, inside, count, so_far } => {
+                let count = at_most("count", count, 8, 50)?;
+                let until = until.min(started + self.budgets.look_reads);
+                Ok(go::Reader { sources: &*self.sources, inside: go::inside(inside.as_deref())?, count, until, so_far }.read(&text).json())
+            }
             Ask::Changes { paths, since, wait_ms } => {
                 let wait = at_most("wait_ms", wait_ms.map(|ms| ms as usize), MAX_WAIT_MS as usize, MAX_WAIT_MS as usize)?;
                 let wait = Duration::from_millis(wait as u64);

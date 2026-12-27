@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
 use gpui::{AnyWindowHandle, App, EntityId, SharedString};
-use nx_door::{Back, Do, Door, Fit, Hands, LetGo, Record, Said, Start, What, WindowAsk};
+use nx_door::{Back, Do, Door, Fit, Hands, LetGo, Outside, Record, Said, Start, What, WindowAsk};
 use rf_win::fileops::{Held, NoRoom, Tracker, Transfer};
 
 use crate::status_center::OpsGlobal;
@@ -38,6 +38,8 @@ enum ToLoop {
     /// A question that found no window, a moment later.
     Again(u64, WindowAsk, Back),
     LetGo(u64),
+    /// A folder, or a file in its folder (false), in the Explorer's own window.
+    Show(PathBuf, bool),
 }
 
 struct Explorer {
@@ -51,7 +53,8 @@ fn undo_op(record: Record) -> UndoOp {
         Record::Move(pairs) => UndoOp::Transferred { kind: Transfer::Move, pairs },
         Record::Bin(pairs) => UndoOp::Recycled { pairs },
         Record::Rename(from, to) => UndoOp::Renamed { from, to },
-        Record::NewFolder(path) => UndoOp::Created { path },
+        Record::NewFolder(path) | Record::NewFile(path) => UndoOp::Created { path },
+        Record::Made(paths) => UndoOp::CreatedAll { paths },
     }
 }
 
@@ -61,7 +64,8 @@ fn same(op: &UndoOp, record: &Record) -> bool {
         | (UndoOp::Transferred { kind: Transfer::Move, pairs }, Record::Move(p))
         | (UndoOp::Recycled { pairs }, Record::Bin(p)) => pairs == p,
         (UndoOp::Renamed { from, to }, Record::Rename(f, t)) => from == f && to == t,
-        (UndoOp::Created { path }, Record::NewFolder(p)) => path == p,
+        (UndoOp::Created { path }, Record::NewFolder(p) | Record::NewFile(p)) => path == p,
+        (UndoOp::CreatedAll { paths }, Record::Made(p)) => paths == p,
         _ => false,
     }
 }
@@ -98,6 +102,19 @@ impl Hands for Explorer {
             let _ = tx.unbounded_send(ToLoop::LetGo(n));
         })
     }
+
+    fn outside(&self, what: Outside) -> Result<(), String> {
+        // (the terminal he chose may be one of the Explorer's own)
+        if let Outside::Terminal(dir) = what {
+            if !crate::ctx_menu::can_open_terminal(&dir) {
+                return Err("No terminal can start in that folder".into());
+            }
+            crate::ctx_menu::open_terminal(dir);
+            return Ok(());
+        }
+        let tx = self.tx.clone();
+        nx_door::reach(what, move |path, dir| drop(tx.unbounded_send(ToLoop::Show(path, dir))))
+    }
 }
 
 /// A question of the door open in the window.
@@ -129,6 +146,12 @@ pub(crate) fn attach(door: &Arc<Door>, cx: &mut App) {
             cx.update(|cx| match m {
                 ToLoop::Start(s) => start(s, cx),
                 ToLoop::Card(op, what) => card(op, what, cx),
+                ToLoop::Show(path, dir) => {
+                    // (the way of a request from another program that is not Win+E: nothing asks Nitro's stage again)
+                    let path = path.to_string_lossy();
+                    let msg = if dir { path.into_owned() } else { format!("{}{path}", crate::workspace::SELECT_PREFIX) };
+                    crate::workspace::route_ipc_shown(msg, cx);
+                }
                 ToLoop::Again(n, ..) if !waiting.remove(&n) => (),
                 ToLoop::Ask(n, ask, back) | ToLoop::Again(n, ask, back) => match window(cx) {
                     Some(w) => {
@@ -167,7 +190,9 @@ fn title(s: &Start) -> String {
         What::Move => format!("{}: {items} → {to}", t!("Taşınıyor")),
         What::Bin => format!("{} {items}", t!("Geri dönüşüm kutusuna taşınıyor:")),
         What::Rename => format!("{}: {items}", t!("Yeniden adlandırma")),
-        What::NewFolder => format!("{}: {items}", t!("Oluşturma")),
+        What::NewFolder | What::NewFile => format!("{}: {items}", t!("Oluşturma")),
+        What::Unpack => format!("{} {items}", t!("Çıkarılıyor:")),
+        What::Pack => format!("{} {items}", t!("Sıkıştırılıyor:")),
         What::Undo | What::Other => format!("{}: {items}", t!("Geri al")),
     }
 }
@@ -241,6 +266,7 @@ fn ask_window(window: AnyWindowHandle, ask: WindowAsk, back: Back, cx: &mut App)
         WindowAsk::ForGood(paths) => {
             (t!("Kalıcı olarak sil"), format!("{} {}", t!("Geri dönüşüm kutusu bunu almıyor:"), names(paths)), vec![t!("Kalıcı olarak sil"), t!("İptal")])
         }
+        WindowAsk::Password(archive, wrong) => return ask_password(window, archive, *wrong, back, cx),
     };
     let last = labels.len() - 1;
     let labels: Vec<(SharedString, crate::prompt::Kind)> = labels.into_iter().map(|l| (SharedString::from(l), crate::prompt::Kind::Normal)).collect();
@@ -260,6 +286,36 @@ fn ask_window(window: AnyWindowHandle, ask: WindowAsk, back: Back, cx: &mut App)
     })
     .detach();
     shown
+}
+
+/// The password of an archive, in the Explorer's own box for one: covered, and kept nowhere. A box that is closed leaves the archive.
+fn ask_password(window: AnyWindowHandle, archive: &std::path::Path, wrong: bool, back: Back, cx: &mut App) -> Option<Shown> {
+    use crate::prompt::{Button, Kind};
+    /// Answers once; the box gone with no answer is a no.
+    struct Once(RefCell<Option<Back>>);
+    impl Once {
+        fn say(&self, text: Option<String>) {
+            if let Some(back) = self.0.borrow_mut().take() {
+                back(Said::Password(text));
+            }
+        }
+    }
+    impl Drop for Once {
+        fn drop(&mut self) {
+            self.say(None);
+        }
+    }
+    let once = Rc::new(Once(RefCell::new(Some(back))));
+    let name = rf_core::history::display_name(archive);
+    let title = format!("{} — {name}", t!("Parola"));
+    let message = wrong.then(|| t!("Parola yanlış").to_string());
+    let ok = Button::new(t!("Tamam"), Kind::Primary, move |text, _, _| {
+        let text = text.filter(|t| !t.is_empty()).ok_or_else(|| t!("Parola boş olamaz").to_string())?;
+        once.say(Some(text));
+        Ok(())
+    });
+    window.update(cx, |_, w, cx| crate::prompt::show_secret(title, message, t!("Parola").to_string(), vec![ok, Button::cancel()], w, cx)).ok()?;
+    crate::prompt::active_id(cx).map(|id| Shown::Prompt(window, id))
 }
 
 /// The stage answered first: the window lets go of the question.
@@ -293,6 +349,8 @@ mod tests {
             Record::Bin(pair.clone()),
             Record::Rename(p(r"C:\nx-test\a.txt"), p(r"C:\nx-test\c.txt")),
             Record::NewFolder(p(r"C:\nx-test\New")),
+            Record::NewFile(p(r"C:\nx-test\New.txt")),
+            Record::Made(vec![p(r"C:\nx-test\New")]),
         ];
         for (i, record) in records.iter().enumerate() {
             let op = undo_op(record.clone());

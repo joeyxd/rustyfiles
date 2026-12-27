@@ -8,10 +8,13 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering:
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
-use nx_door::{Back, Do, Door, Hands, LetGo, Record, Sources, Start, WindowAsk};
+use nx_door::{Back, Clip, Do, Door, Hands, LetGo, Outside, Record, Said, Sources, Start, WindowAsk};
 use rf_win::fileops::Tracker;
 use rf_win::{Drive, KnownFolder};
 use serde_json::{Value, json};
+
+#[path = "acts/live.rs"]
+mod live;
 
 struct Explorer;
 
@@ -48,6 +51,10 @@ struct Shell {
     hold: AtomicBool,
     held: Mutex<Vec<Start>>,
     next: AtomicU64,
+    /// What would have opened a window.
+    outside: Mutex<Vec<Outside>>,
+    /// The test's own clipboard: his is never touched.
+    clip: Mutex<Option<Clip>>,
 }
 
 impl Hands for Shell {
@@ -85,12 +92,30 @@ impl Hands for Shell {
             WindowAsk::InUse(..) => "in_use",
             WindowAsk::NoRoom(..) => "no_room",
             WindowAsk::ForGood(_) => "for_good",
+            WindowAsk::Password(..) => "password",
         });
         self.backs.lock().unwrap().push(back);
         let let_go = self.let_go.clone();
         Box::new(move || {
             let_go.fetch_add(1, Relaxed);
         })
+    }
+    fn outside(&self, what: Outside) -> Result<(), String> {
+        self.outside.lock().unwrap().push(what);
+        Ok(())
+    }
+    fn clip_put(&self, paths: Vec<PathBuf>, cut: bool) -> anyhow::Result<()> {
+        let mut clip = self.clip.lock().unwrap();
+        let seq = clip.as_ref().map_or(1, |c| c.seq + 1);
+        *clip = Some(Clip { paths, cut, seq });
+        Ok(())
+    }
+    fn clip_look(&self) -> anyhow::Result<Option<Clip>> {
+        Ok(self.clip.lock().unwrap().clone())
+    }
+    fn clip_spent(&self, seq: u32) -> anyhow::Result<()> {
+        self.clip.lock().unwrap().take_if(|c| c.seq == seq);
+        Ok(())
     }
 }
 
