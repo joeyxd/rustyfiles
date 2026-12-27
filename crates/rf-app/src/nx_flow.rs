@@ -15,7 +15,8 @@ use windows::core::{PCWSTR, w};
 /// The hidden window of Nitro's app that shows the stage.
 const DOOR: PCWSTR = w!("NitroFlowDoor");
 const MAGIC: usize = 0x4E46_4C57;
-const WAIT_MS: u32 = 150;
+/// Nitro shows the stage in 10 to 40 ms; the rest is for a PC whose processor is full, where he would get the old window by chance.
+const WAIT_MS: u32 = 400;
 
 /// Asks the window of this class to show the stage. True only when it says that it does.
 fn offered(class: PCWSTR) -> bool {
