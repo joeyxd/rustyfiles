@@ -5153,11 +5153,13 @@ dependencies = [
  "image",
  "log",
  "parking_lot 0.12.5",
+ "rf-archive",
  "rf-core",
  "rf-win",
  "serde",
  "serde_json",
  "windows",
+ "zip",
 ]
 
 [[package]]

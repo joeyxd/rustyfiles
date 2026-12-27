@@ -384,18 +384,20 @@ impl Actions for GpuiActions<'_> {
         // places do (the running rustyfiles takes it, none running starts one; "This PC" is a place we show ourselves, so this never
         // goes to Explorer)
         if ROLE.get() == Some(&Role::Main) {
+            crate::nx_flow::first(self.cx, |cx| { // nx: Nitro's stage is asked first; on a no, all as it was
             // With Settings › "Open folders from other programs in a new window" off, a window that is open takes it as a tab, as it
             // does when the dock hands Win+E over: the same way in, so the setting holds whichever process caught the key (it was
             // a new window every time here).
-            let prefs = self.cx.global::<crate::settings::Settings>();
-            if !prefs.launch_in_new_window || (crate::workspace::can_restore_win_e_session(prefs) && !crate::workspace::has_browser_window(self.cx)) {
-                crate::workspace::route_ipc_shown(crate::workspace::WIN_E_ARG.to_string(), self.cx);
+            let prefs = cx.global::<crate::settings::Settings>();
+            if !prefs.launch_in_new_window || (crate::workspace::can_restore_win_e_session(prefs) && !crate::workspace::has_browser_window(cx)) {
+                crate::workspace::route_ipc_shown(crate::workspace::WIN_E_ARG.to_string(), cx);
                 return;
             }
             // (in front: this program is not the one in front when the key comes, issue 367)
-            if let Some(rf_win::switcher::activate::Outcome::Flashed) = crate::open_main_window_in_front(None, self.cx) {
+            if let Some(rf_win::switcher::activate::Outcome::Flashed) = crate::open_main_window_in_front(None, cx) {
                 log::info!("win+e: Windows would not let the new window come to the front; its taskbar button flashes");
             }
+            });
             return;
         }
         crate::dock::actions::run_rustyfiles(vec![crate::workspace::WIN_E_ARG.to_string()]);

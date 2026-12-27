@@ -57,6 +57,10 @@ impl Sources for Running {
         crate::folder_history::latest(&crate::folder_history::snapshot(), most, &[])
     }
 
+    fn alias(&self, text: &str) -> Option<String> {
+        crate::aliases::resolve(text)
+    }
+
     fn index_on(&self) -> bool {
         self.0.lock().names_index
     }

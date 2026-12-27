@@ -90,6 +90,8 @@ mod liquid;
 mod nx_look;
 mod nx_control;
 mod nx_door_sources; // nx: what the door's looks ask of the running program.
+#[cfg(windows)] // nx:
+mod nx_flow; // nx: Win+E is offered to Nitro's stage before a window opens.
 mod nx_jobs; // nx: the door's acts as operations of the Status Center.
 mod nx_halo;
 mod nx_halo_list;
@@ -1422,6 +1424,10 @@ pub fn main() {
     // (`--hd-follow=` is not a folder either: it was handed to Explorer, which opened Documents, and the download was never shown)
     let arg = arg.filter(|_| !new_window && !downloads_window && hd_follow.is_none());
     let win_e = arg.as_deref() == Some(workspace::WIN_E_ARG);
+    #[cfg(windows)] // nx: Win+E is offered to Nitro's stage first
+    if nx_flow::taken(arg.as_deref()) {
+        return;
+    }
     let explicit_this_pc = win_e || arg.as_deref().is_some_and(|a| a.eq_ignore_ascii_case(workspace::WIN_E_PLACE));
     // Win+E starting a fresh process opens where File Explorer is set to open (This PC or Home).
     let arg = if win_e { Some(workspace::win_e_place().to_string()) } else { arg };
