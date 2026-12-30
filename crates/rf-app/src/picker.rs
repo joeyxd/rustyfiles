@@ -564,7 +564,8 @@ fn open_window(pipe: File, req: Request, mut prep: Option<crate::nx_mini::Prep>,
             let hint = edit_label.trim_end_matches(':').to_string();
             let ok_text = ok_label(&req).to_string();
             let (uia_tx, mut uia_rx) = futures::channel::mpsc::unbounded();
-            let uia = rf_win::picker_uia::attach(
+            // nx: the mini tells a screen reader everything it shows, through GPUI; upstream's three parts would stand in front of that
+            let uia = if prep.is_some() { None } else { rf_win::picker_uia::attach( // nx:
                 hwnd,
                 rf_win::picker_uia::PickerUiaConfig {
                     title: uia_title,
@@ -576,10 +577,11 @@ fn open_window(pipe: File, req: Request, mut prep: Option<crate::nx_mini::Prep>,
                 move |cmd| {
                     let _ = uia_tx.unbounded_send(cmd);
                 },
-            )
+            ) } // nx:
             .map(Rc::new);
             let name = cx.new(|cx| InputState::new(window, cx).placeholder(hint).default_value(req.file_name.clone()));
             let nx = prep.take().zip(worn.take()).map(|(prep, worn)| nx_sheet::Mini::new(prep, hwnd, worn, &mini_start, bounds.size, window, cx)); // nx:
+            if nx.is_some() { name.update(cx, |n, _| n.accessibility_id = Some("1001")) } // nx: Windows' own number for it
             let session = Rc::new(PickSession {
                 nx, // nx:
                 filter_ix: Cell::new(req.filter_index.max(1)),

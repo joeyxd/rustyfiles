@@ -75,13 +75,20 @@ const GENERIC: &[&str] = &[
     "browse for folder", "buscar carpeta", "file upload", "carga de archivos", "cargar archivo", "cargar archivos", "subir archivo", "subir archivos",
 ];
 
-/// The sentence at the top left, its strong part and the rest: the program's own title when it gave a real one, else ours.
-pub(crate) fn who(req: &Request, spec: &str, program: &str) -> (String, String) {
+/// Who asks, at the top left.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Who {
+    /// The sentence's strong part, and the rest of it.
+    pub program: String,
+    pub asks: String,
+    /// The program's own title, when it says something: whole, for it can be a warning (Chrome's, when a site saves a file).
+    pub words: Option<String>,
+}
+
+pub(crate) fn who(req: &Request, spec: &str, program: &str) -> Who {
     let title = req.title.trim();
     let plain = title.trim_end_matches(['…', '.', ':']).replace('&', "").trim().to_lowercase();
-    if !plain.is_empty() && !GENERIC.contains(&plain.as_str()) {
-        return (title.replace('&', ""), String::new());
-    }
+    let words = (!plain.is_empty() && !GENERIC.contains(&plain.as_str())).then(|| title.replace('&', ""));
     let says = match (req.mode, req.multi) {
         (Mode::Save, _) => tr("guarda un archivo", "saves a file"),
         (Mode::Folder, _) => tr("pide una carpeta", "asks for a folder"),
@@ -100,7 +107,7 @@ pub(crate) fn who(req: &Request, spec: &str, program: &str) -> (String, String) 
             Kind::Any => tr("pide archivos", "asks for files"),
         },
     };
-    (program.to_string(), format!(" {says}"))
+    Who { program: program.to_string(), asks: format!(" {says}"), words }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -265,22 +272,30 @@ mod tests {
     fn the_sentence_says_who_asks_and_for_what() {
         in_spanish();
         let say = |mode, multi, title: &str, spec: &str| {
-            let (a, b) = who(&req(mode, multi, title), spec, "Chrome");
-            a + &b
+            let w = who(&req(mode, multi, title), spec, "Chrome");
+            (w.program + &w.asks, w.words)
         };
-        assert_eq!(say(Mode::Open, false, "", PICS), "Chrome pide una imagen");
-        assert_eq!(say(Mode::Open, true, "Abrir", PICS), "Chrome pide imágenes");
-        assert_eq!(say(Mode::Open, false, "Open", "*.mp4;*.webm"), "Chrome pide un video");
-        assert_eq!(say(Mode::Open, false, "Open…", "*.mp3"), "Chrome pide un audio");
-        assert_eq!(say(Mode::Open, false, "&Open", "*.pdf"), "Chrome pide un PDF");
+        let ours = |mode, multi, title: &str, spec: &str| {
+            let (sentence, words) = say(mode, multi, title, spec);
+            assert_eq!(words, None, "{title}");
+            sentence
+        };
+        assert_eq!(ours(Mode::Open, false, "", PICS), "Chrome pide una imagen");
+        assert_eq!(ours(Mode::Open, true, "Abrir", PICS), "Chrome pide imágenes");
+        assert_eq!(ours(Mode::Open, false, "Open", "*.mp4;*.webm"), "Chrome pide un video");
+        assert_eq!(ours(Mode::Open, false, "Open…", "*.mp3"), "Chrome pide un audio");
+        assert_eq!(ours(Mode::Open, false, "&Open", "*.pdf"), "Chrome pide un PDF");
         for any in ["*.*", "", "*.png;*.pdf", "*.png;*", "*.zip"] {
-            assert_eq!(say(Mode::Open, false, "", any), "Chrome pide un archivo", "{any}");
+            assert_eq!(ours(Mode::Open, false, "", any), "Chrome pide un archivo", "{any}");
         }
-        assert_eq!(say(Mode::Save, false, "Save As", "*.*"), "Chrome guarda un archivo");
-        assert_eq!(say(Mode::Folder, false, "Seleccionar carpeta", ""), "Chrome pide una carpeta");
-        // the program's own words stay, also when they begin like a plain title
-        assert_eq!(say(Mode::Open, false, "Elige tu foto de perfil", PICS), "Elige tu foto de perfil");
-        assert_eq!(say(Mode::Open, false, "Open Workspace from File", "*.*"), "Open Workspace from File");
+        assert_eq!(ours(Mode::Save, false, "Save As", "*.*"), "Chrome guarda un archivo");
+        assert_eq!(ours(Mode::Folder, false, "Seleccionar carpeta", ""), "Chrome pide una carpeta");
+        // the program's own words stay whole, also when they begin like a plain title, and never in the place of who asks
+        let both = |s: &str, words: &str| (s.to_string(), Some(words.to_string()));
+        assert_eq!(say(Mode::Open, false, "Elige tu foto de perfil", PICS), both("Chrome pide una imagen", "Elige tu foto de perfil"));
+        assert_eq!(say(Mode::Open, false, "Open &Workspace from File", "*.*"), both("Chrome pide un archivo", "Open Workspace from File"));
+        let warning = "Advertencia: Este sitio puede ver los cambios que haces";
+        assert_eq!(say(Mode::Save, false, warning, "*.txt"), both("Chrome guarda un archivo", warning));
     }
 
     #[test]

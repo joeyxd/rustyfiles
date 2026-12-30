@@ -8,6 +8,7 @@ impl InputState {
             else if self.rows.is_some() { Role::MultilineTextInput } else { Role::TextInput };
         let field = field.role(role);
         if !window.is_a11y_active() { return field; }
+        let field = match self.accessibility_id { Some(id) => field.accessibility_id(id), None => field }; // nx:
         let focus = self.focus.clone();
         let mut field = field.on_a11y_action(accesskit::Action::Focus, move |_, window, cx| {
             focus.focus(window, cx);

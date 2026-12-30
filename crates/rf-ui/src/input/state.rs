@@ -121,6 +121,7 @@ impl InputState {
             rows: None, masked: false, menu_enabled: true, composition: None,
             undo: Vec::new(), redo: Vec::new(), typing: None, layout: None, visual_path: Default::default(), scroll: Point::default(),
             reveal: false, goal_x: None, dragging: false, thumb_grab: None, blink: None, caret_visible: true,
+            accessibility_id: None, // nx:
         }
     }
 

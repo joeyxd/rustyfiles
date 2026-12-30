@@ -12,10 +12,9 @@ use nitro_explorer_dialog::proto::Mode;
 use rf_core::{Entry, EntryKind, Location};
 use rf_ui::input::{InputEvent, InputState};
 use rf_ui::{FluentBuilder as _, Icon, IconName as L, h_flex, v_flex};
-use rf_win::picker_uia::PickerPart;
 
-use super::nx_ask::{Place, Said, Send, Spot, ago, been, counted, kind_of, place_of, said, what, who, whole_paths};
-use super::{PickSession, accept, app_key, cancel, folder_choice, names_text, ok_label, select_name, selection, suggestions, sync_name, takes_folders, uia_place, use_windows_dialog};
+use super::nx_ask::{Place, Said, Send, Spot, ago, been, counted, kind_of, place_of, said, what, who, Who, whole_paths};
+use super::{PickSession, accept, app_key, cancel, folder_choice, names_text, ok_label, select_name, selection, suggestions, sync_name, takes_folders, use_windows_dialog};
 use crate::nx_i18n::tr;
 use crate::nx_mini::latest::{self, CARDS, Found, TILES};
 use crate::nx_mini::*;
@@ -491,9 +490,6 @@ fn name_chosen(s: &PickSession, window: &mut Window, cx: &mut App) {
 }
 
 fn set_name(s: &PickSession, text: String, window: &mut Window, cx: &mut App) {
-    if let Some(u) = &s.uia {
-        u.set_name(&text);
-    }
     s.name.update(cx, |n, cx| n.set_value(text, window, cx));
 }
 
@@ -501,6 +497,9 @@ fn set_name(s: &PickSession, text: String, window: &mut Window, cx: &mut App) {
 /// longer chosen or no longer fits the file type.
 fn sync(ws: &Workspace, s: &PickSession, window: &mut Window, cx: &mut App) {
     if s.req.mode == Mode::Save {
+        if ws.active_view().update(cx, |v, _| v.nx_was_read()) {
+            s.touched.set(true); // (his own pick, as a press in the list is)
+        }
         sync_name(ws, s, window, cx);
         return forget_elsewhere(ws, s, window, cx);
     }
@@ -548,6 +547,42 @@ fn press_go(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>
     if mini(ws).is_some_and(|s| to_send(ws, &s, cx) != Send::Nothing) {
         accept(ws, window, cx);
     }
+}
+
+// ---- what he hears ----
+//
+// Every part has its name for a screen reader, and the parts Windows' own dialog has keep its numbers, by which programs that drive
+// such a window find them: the file name 1001, the button that answers 1, Cancel 2.
+
+/// What a screen reader's "press" does: the same as a press, wherever the part is (GPUI's own answer presses at its middle, which may
+/// be scrolled away under something else).
+fn heard(me: &Context<Workspace>, act: impl Fn(&mut Workspace, &mut Window, &mut Context<Workspace>) + 'static) -> impl FnMut(Option<&accesskit::ActionData>, &mut Window, &mut App) + 'static {
+    let me = me.entity().downgrade();
+    move |_, window, cx| drop(me.update(cx, |ws, cx| act(ws, window, cx)))
+}
+
+/// The name of the file name box, in Windows' words.
+fn name_label(mode: Mode) -> &'static str {
+    if mode == Mode::Folder { tr("Carpeta:", "Folder:") } else { tr("Nombre de archivo:", "File name:") }
+}
+
+/// A name, or a path, written by a program that drives the window: where the foot only shows what is chosen, it is taken as typed.
+fn name_heard(cx: &Context<Workspace>) -> impl FnMut(Option<&accesskit::ActionData>, &mut Window, &mut App) + 'static {
+    let me = cx.entity().downgrade();
+    move |data, window, cx| {
+        let Some(accesskit::ActionData::Value(text)) = data else { return };
+        let _ = me.update(cx, |ws, cx| {
+            let Some(s) = mini(ws) else { return };
+            s.touched.set(true);
+            set_name(&s, text.to_string(), window, cx);
+            cx.notify();
+        });
+    }
+}
+
+fn heard_file(f: &Found, cx: &Context<Workspace>) -> impl FnMut(Option<&accesskit::ActionData>, &mut Window, &mut App) + 'static {
+    let f = f.clone();
+    heard(cx, move |ws, window, cx| choose(ws, f.clone(), false, window, cx))
 }
 
 // ---- what he sees ----
@@ -621,17 +656,23 @@ fn top_row(ws: &Workspace, s: &Rc<PickSession>, w: f32, cx: &mut Context<Workspa
     let m = s.m();
     let line_w = (w * 0.45).clamp(240., 440.);
     let left = ((w - line_w) / 2. + 30.).max(300.).min(w - 64. - line_w);
-    let (bold, rest) = who(&s.req, &s.patterns(), &m.prep.program);
+    let Who { program, asks, words } = who(&s.req, &s.patterns(), &m.prep.program);
     let icon = m.prep.exe.as_ref().and_then(|e| ws.active_view().read(cx).nx_images().update(cx, |c, cx| c.shell_icon_ui(&e.to_string_lossy(), 32, cx)));
     let everywhere = cx.global::<crate::settings::Settings>().picker_search_everywhere;
     let asks = h_flex()
-        .absolute().left(px(26.)).top(px(20.)).h(px(22.)).max_w(px(left - 40.)).gap(px(10.)).items_center()
+        .absolute().left(px(26.)).top(px(if words.is_some() { 6. } else { 20. })).h(px(if words.is_some() { 62. } else { 22. })).max_w(px(left - 40.)).gap(px(10.)).items_center()
         .child(match icon {
             Some(im) => img(im).size(px(22.)).flex_shrink_0().into_any_element(),
             None => ink_icon(L::File, 18., DIM).into_any_element(),
         })
-        // (in a narrow window the end of the sentence goes first, never the program's name)
-        .child(h_flex().min_w_0().overflow_hidden().child(one_line(bold).font_weight(FontWeight::SEMIBOLD).when(!rest.is_empty(), |d| d.flex_shrink_0().max_w(px((left - 72.) * 0.7)))).child(one_line(rest).text_color(hexa(DIM, 1.))));
+        .child(
+            v_flex()
+                .min_w_0()
+                // (in a narrow window the end of the sentence goes first, never the program's name)
+                .child(h_flex().min_w_0().overflow_hidden().child(one_line(program).font_weight(FontWeight::SEMIBOLD).flex_shrink_0().max_w(px((left - 72.) * 0.7))).child(one_line(asks).text_color(hexa(DIM, 1.))))
+                // (its own words go on to a second and a third line: a warning cut short is no warning)
+                .children(words.map(|t| div().w_full().line_clamp(3).text_ellipsis().text_size(px(12.)).line_height(px(14.)).text_color(hexa(INK, 0.86)).child(t))),
+        );
     let line = capsule(20.)
         .id("mini-line").occlude().left(px(left)).top(px(14.)).w(px(line_w)).h(px(40.)).flex().items_center().gap(px(8.))
         .pl(px(14.)).pr(px(12.)).key_context(crate::actions::PICK_NAME_CTX)
@@ -658,7 +699,7 @@ fn top_row(ws: &Workspace, s: &Rc<PickSession>, w: f32, cx: &mut Context<Workspa
         .child(div().flex_1().min_w_0().child(crate::text_menu::input(&m.line).appearance(false).text_color(hexa(INK, 1.))))
         .child(
             div()
-                .id("mini-everywhere").size(px(26.)).flex().flex_shrink_0().items_center().justify_center().rounded_full()
+                .id("mini-everywhere").role(Role::Button).aria_label(tr("Buscar en toda la PC", "Search the whole PC")).aria_toggled(everywhere.into()).size(px(26.)).flex().flex_shrink_0().items_center().justify_center().rounded_full()
                 .cursor_pointer()
                 .when(everywhere, |d| d.bg(tone(ON_ROW)))
                 .hover(|d| d.bg(tone(HOVER)))
@@ -676,12 +717,11 @@ fn top_row(ws: &Workspace, s: &Rc<PickSession>, w: f32, cx: &mut Context<Workspa
         )
         .child(div().flex_shrink_0().px(px(7.)).py(px(3.)).rounded(px(7.)).bg(hexa(0xffffff, 0.10)).border_1().border_color(hexa(0xffffff, 0.16)).text_size(px(11.)).text_color(hexa(DIM, 1.)).font_weight(FontWeight::SEMIBOLD).child("Esc"));
     let close = div()
-        .id("mini-close").occlude().role(Role::Button).aria_label(tr("Cancelar", "Cancel")).absolute().right(px(20.)).top(px(16.))
+        .id("mini-close").occlude().role(Role::Button).accessibility_id("2").aria_label(tr("Cancelar", "Cancel")).absolute().right(px(20.)).top(px(16.))
         .size(px(32.)).flex().items_center().justify_center().rounded_full().bg(hexa(0xffffff, 0.07))
         .hover(|d| d.bg(hexa(0xffffff, 0.16)))
         .cursor_pointer()
         .child(ink_icon(L::X, 15., INK))
-        .child(uia_place(s, PickerPart::Cancel))
         .on_click(cx.listener(|ws, _, window, _| cancel(ws, window)));
     // (every empty part of the row moves the window, as a title bar does)
     div().absolute().top_0().left_0().right_0().h(px(64.)).child(div().id("mini-drag").absolute().inset_0().window_control_area(WindowControlArea::Drag).child(asks)).child(line).child(close)
@@ -723,10 +763,11 @@ fn places(s: &Rc<PickSession>, here: &Location, h: f32, cx: &mut Context<Workspa
             col = col.child(div().px(px(10.)).pt(px(9.)).pb(px(5.)).text_size(px(12.5)).text_color(hexa(DIM, 1.)).child(tr("Donde estuviste", "Where you were")));
         }
         let to = p.path.clone();
+        let there = move |ws: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>| if to.as_os_str().is_empty() { open_page(ws, window, cx) } else { go(ws, to.clone(), window, cx) };
         let is_on = on == Some(i);
         col = col.child(
             h_flex()
-                .id(("mini-place", i)).role(Role::Button).aria_label(p.name()).h(px(35.)).flex_shrink_0().px(px(10.)).gap(px(10.))
+                .id(("mini-place", i)).role(Role::ListBoxOption).aria_label(p.name()).aria_selected(is_on).on_a11y_action(accesskit::Action::Click, heard(cx, there.clone())).h(px(35.)).flex_shrink_0().px(px(10.)).gap(px(10.))
                 .items_center().rounded(px(12.)).border_1()
                 .border_color(if is_on { tone(ON_RIM) } else { hexa(0, 0.) })
                 .cursor_pointer()
@@ -734,10 +775,10 @@ fn places(s: &Rc<PickSession>, here: &Location, h: f32, cx: &mut Context<Workspa
                 .when(!is_on, |d| d.hover(|d| d.bg(tone(HOVER))))
                 .child(ink_icon(spot_icon(p.spot), 18., color_at(m, i)))
                 .child(one_line(p.name()))
-                .on_click(cx.listener(move |ws, _, window, cx| if to.as_os_str().is_empty() { open_page(ws, window, cx) } else { go(ws, to.clone(), window, cx) })),
+                .on_click(cx.listener(move |ws, _, window, cx| there(ws, window, cx))),
         );
     }
-    capsule(22.).id("mini-places").left(px(18.)).top(px(72.)).w(px(176.)).max_h(px(h - 150.)).overflow_y_scroll().child(col).into_any_element()
+    capsule(22.).id("mini-places").role(Role::ListBox).aria_label(tr("Lugares", "Places")).left(px(18.)).top(px(72.)).w(px(176.)).max_h(px(h - 150.)).overflow_y_scroll().child(col).into_any_element()
 }
 
 /// The folder-shaped sheet: a tab `tab` wide at the left, a soft step down to the body, round corners.
@@ -831,7 +872,7 @@ fn fold(ws: &Workspace, s: &Rc<PickSession>, here: &Location, list: AnyElement, 
         .absolute().left(px(22.)).top(px(11.)).h(px(28.)).max_w(px(tab - 10.)).gap(px(10.)).items_center()
         .children(up.map(|(to, called)| {
             h_flex()
-                .id("mini-up").role(Role::Button).aria_label(tr("Subir", "Up")).h(px(24.)).px(px(8.)).gap(px(4.)).items_center()
+                .id("mini-up").role(Role::Button).aria_label(format!("{} {called}", tr("Subir a", "Up to"))).h(px(24.)).px(px(8.)).gap(px(4.)).items_center()
                 .flex_shrink_0().rounded(px(12.)).cursor_pointer().bg(tone(HOVER))
                 .hover(|d| d.bg(tone(ON_ROW)))
                 .text_size(px(12.5)).text_color(hexa(DIM, 1.))
@@ -858,8 +899,10 @@ fn fold(ws: &Workspace, s: &Rc<PickSession>, here: &Location, list: AnyElement, 
     });
     let title = |text: &'static str| div().h(px(20.)).flex_shrink_0().text_size(px(13.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).text_color(hexa(INK, 0.92)).child(text);
     let row = !page && m.row.get() && h >= 560. && !found.is_empty();
+    let newest = tr("Lo último que sirve aquí", "The latest that fits here");
     let cards = (row || page).then(|| {
-        let mut r = h_flex().h(px(166.)).flex_shrink_0().gap(px(14.));
+        // (on its own page the whole page is the list)
+        let mut r = h_flex().id("mini-cards").when(!page, |d| d.role(Role::ListBox).aria_label(newest)).h(px(166.)).flex_shrink_0().gap(px(14.));
         // (a card's inside: a third of the row, without its rim and the air round the picture)
         let face_w = ((w - 40. - 28.) / 3. - 17.).floor();
         for (i, f) in found.iter().take(CARDS).enumerate() {
@@ -868,11 +911,10 @@ fn fold(ws: &Workspace, s: &Rc<PickSession>, here: &Location, list: AnyElement, 
         // (one or two cards keep a third's width)
         (found.len()..CARDS).fold(r, |r, _| r.child(div().flex_1()))
     });
-    let newest = tr("Lo último que sirve aquí", "The latest that fits here");
     let body = if page {
         let tiles = found.iter().enumerate().skip(CARDS).take(TILES).map(|(i, f)| small_tile(ws, s, i, f, p, cx)).collect::<Vec<_>>();
         let nothing = found.is_empty().then(|| div().py(px(30.)).text_color(hexa(DIM, 1.)).child(tr("Nada reciente sirve aquí", "Nothing recent fits here")));
-        div().id("mini-page").size_full().overflow_y_scroll().track_scroll(&m.page_scroll).px(px(6.)).child(v_flex().gap(px(8.)).pb(px(12.)).child(title(newest)).children(cards.filter(|_| !found.is_empty())).children(nothing).child(h_flex().flex_wrap().items_start().children(tiles)))
+        div().id("mini-page").role(Role::ListBox).aria_label(newest).size_full().overflow_y_scroll().track_scroll(&m.page_scroll).px(px(6.)).child(v_flex().gap(px(8.)).pb(px(12.)).child(title(newest)).children(cards.filter(|_| !found.is_empty())).children(nothing).child(h_flex().flex_wrap().items_start().children(tiles)))
     } else {
         let touch = cx.listener(|ws, _: &MouseDownEvent, _, _| {
             if let Some(s) = ws.picker() {
@@ -923,16 +965,18 @@ fn press(f: &Found, cx: &mut Context<Workspace>) -> impl Fn(&ClickEvent, &mut Wi
 fn card(ws: &Workspace, s: &PickSession, i: usize, f: &Found, face_w: f32, cx: &mut Context<Workspace>) -> AnyElement {
     let on = s.m().chosen.borrow().iter().any(|c| c.path() == f.path());
     let when = ago(f.when(), chrono::Utc::now().timestamp_millis()).unwrap_or_else(|| rf_core::format::date(f.when()));
+    let facts = format!("{} · {when}", rf_core::format::size(f.entry.size));
     let picture = div().absolute().top(px(7.)).left(px(7.)).child(face(ws, f, face_w, FACE_H, 11., cx));
     div()
-        .id(("mini-card", i)).role(Role::Button).aria_label(f.entry.name.to_string()).aria_selected(on).relative().flex_1()
+        .id(("mini-card", i)).role(Role::ListBoxOption).aria_label(f.entry.name.to_string()).aria_description(facts.clone()).aria_selected(on)
+        .on_a11y_action(accesskit::Action::Click, heard_file(f, cx)).relative().flex_1()
         .min_w_0().h_full().rounded(px(16.)).bg(fall(CARD[0], CARD[1])).border(px(1.5))
         .border_color(if on { hexa(MINT, 1.) } else { tone(CARD_RIM) })
         .when(!on, |d| d.hover(|d| d.border_color(hexa(CARD_RIM.0, 0.8))))
         .cursor_pointer()
         .child(picture)
         .child(one_line(f.entry.name.to_string()).absolute().left(px(13.)).right(px(13.)).bottom(px(25.)).line_height(px(19.)).font_weight(FontWeight::SEMIBOLD))
-        .child(one_line(format!("{} · {when}", rf_core::format::size(f.entry.size))).absolute().left(px(13.)).right(px(13.)).bottom(px(7.)).line_height(px(17.)).text_size(px(12.5)).text_color(hexa(DIM, 1.)))
+        .child(one_line(facts).absolute().left(px(13.)).right(px(13.)).bottom(px(7.)).line_height(px(17.)).text_size(px(12.5)).text_color(hexa(DIM, 1.)))
         .when(on, |d| d.child(div().absolute().right(px(13.)).top(px(13.)).size(px(24.)).flex().items_center().justify_center().rounded_full().bg(hexa(MINT, 1.)).child(ink_icon(L::Check, 14., GO[2]))))
         .on_click(press(f, cx)).into_any_element()
 }
@@ -943,7 +987,8 @@ const FACE_H: f32 = 108.;
 fn small_tile(ws: &Workspace, s: &PickSession, i: usize, f: &Found, p: &Palette, cx: &mut Context<Workspace>) -> AnyElement {
     let on = s.m().chosen.borrow().iter().any(|c| c.path() == f.path());
     v_flex()
-        .id(("mini-tile", i)).role(Role::Button).aria_label(f.entry.name.to_string()).aria_selected(on).w(relative(1. / 6.))
+        .id(("mini-tile", i)).role(Role::ListBoxOption).aria_label(f.entry.name.to_string()).aria_selected(on)
+        .on_a11y_action(accesskit::Action::Click, heard_file(f, cx)).w(relative(1. / 6.))
         .min_w(px(TILE_W - 4.)).h(px(TILE_H - 8.)).p(px(4.)).gap(px(5.)).items_center().rounded(px(9.)).border_1()
         .border_color(if on { p.selection_border } else { hexa(0, 0.) })
         .when(on, |d| d.bg(p.selection))
@@ -969,7 +1014,6 @@ fn foot(ws: &Workspace, s: &Rc<PickSession>, p: &Palette, window: &mut Window, c
                 .relative().flex_1().min_w_0().h(px(34.)).px(px(12.)).items_center().rounded(px(17.)).bg(tone(ON_ROW)).border_1()
                 .border_color(tone(ON_RIM)).key_context(crate::actions::PICK_NAME_CTX)
                 .child(div().flex_1().min_w_0().child(crate::text_menu::input(&s.name).appearance(false).text_color(hexa(INK, 1.))))
-                .child(uia_place(s, PickerPart::Name))
                 .children(suggestions(s, p)),
         )
         .children(m.note.get().map(dim))
@@ -992,6 +1036,8 @@ fn foot(ws: &Workspace, s: &Rc<PickSession>, p: &Palette, window: &mut Window, c
         let empty = send == Send::Nothing;
         bar.child(
             h_flex()
+                .id("mini-name").role(Role::TextInput).accessibility_id("1001").aria_label(name_label(s.req.mode)).aria_value(s.name.read(cx).value())
+                .on_a11y_action(accesskit::Action::SetValue, name_heard(cx))
                 .relative().h(px(34.)).min_w_0().max_w(relative(0.5)).gap(px(9.))
                 .pl(px(if matches!(send, Send::Files(_)) { 5. } else { 12. }))
                 .pr(px(12.)).items_center().rounded(px(17.))
@@ -999,8 +1045,7 @@ fn foot(ws: &Workspace, s: &Rc<PickSession>, p: &Palette, window: &mut Window, c
                 .text_size(px(13.5))
                 .when(empty, |d| d.text_color(hexa(DIM, 1.)))
                 .children(pic)
-                .child(one_line(text))
-                .child(uia_place(s, PickerPart::Name)),
+                .child(one_line(text)),
         )
         .children(match m.note.get() {
             Some(n) => Some(dim(n)),
@@ -1030,14 +1075,13 @@ fn foot(ws: &Workspace, s: &Rc<PickSession>, p: &Palette, window: &mut Window, c
     )
     .child(
         div()
-            .id("mini-go").role(Role::Button).aria_label(label.clone()).relative().h(px(36.)).px(px(24.)).flex().flex_shrink_0()
+            .id("mini-go").role(Role::Button).accessibility_id("1").aria_label(label.clone()).relative().h(px(36.)).px(px(24.)).flex().flex_shrink_0()
             .items_center().justify_center().rounded(px(18.))
             .bg(linear_gradient(180., linear_color_stop(hexa(GO[0], 1.), 0.), linear_color_stop(hexa(GO[1], 1.), 1.)))
             .text_color(hexa(GO[2], 1.)).font_weight(FontWeight::BOLD)
             .map(|d| if ready { d.cursor_pointer().hover(|d| d.opacity(0.9)) } else { d.opacity(0.4) })
             .child(label)
             .child(canvas(move |b, _, _| at.set(Some(b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
-            .child(uia_place(s, PickerPart::Accept))
             .on_click(cx.listener(|ws, _, window, cx| press_go(ws, window, cx))),
     )
     .into_any_element()
