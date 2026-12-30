@@ -1931,6 +1931,7 @@ pub struct FolderView {
     /// Shown by the Open/Save dialog: opening a file picks it instead.
     picking: bool,
     nx_mini: bool, // nx: the list inside Flow mini
+    nx_read: bool, // nx: a screen reader chose in it
     /// A recent item of the Home page pressed with the left button, and where: moved far enough, it is dragged out (`drag_paths_out`).
     home_press: Option<(PathBuf, Point<Pixels>)>,
     /// Where the right button went down on an item of the details or grid list: a move from there starts a drag with the right button
@@ -2451,6 +2452,7 @@ impl FolderView {
             pending_rename: false,
             picking: false,
             nx_mini: false, // nx:
+            nx_read: false, // nx:
             home_press: None,
             right_press: None,
             home_selected: None,
@@ -7215,6 +7217,7 @@ impl FolderView {
             .when_some(a11y.1, |d, description| d.aria_description(description))
             .aria_selected(selected)
             .when(is_cursor, |d| d.aria_active_descendant())
+            .when(self.nx_mini && g.a11y, |d| d.on_a11y_action(accesskit::Action::Click, nx_list::read(vi, cx))) // nx:
             .group("cellgrp")
             .when(hand_cursor(cx.global::<crate::settings::Settings>().single_click, e.is_dir()), |d| d.cursor_pointer())
             .w(tile_w)

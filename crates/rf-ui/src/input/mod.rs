@@ -67,6 +67,7 @@ pub struct InputState {
     thumb_grab: Option<Pixels>,
     blink: Option<Task<()>>,
     caret_visible: bool,
+    pub accessibility_id: Option<&'static str>, // nx: the name a program that drives the window finds the box by
 }
 
 impl EventEmitter<InputEvent> for InputState {}

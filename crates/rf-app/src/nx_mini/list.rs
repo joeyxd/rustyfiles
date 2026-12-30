@@ -77,6 +77,11 @@ impl FolderView {
         true
     }
 
+    /// Whether a screen reader chose something since the last time this was asked.
+    pub(crate) fn nx_was_read(&mut self) -> bool {
+        std::mem::take(&mut self.nx_read)
+    }
+
     /// The first file (or folder) shown is chosen. Whether there was one.
     pub(crate) fn nx_first(&mut self, folder: bool, cx: &mut Context<Self>) -> bool {
         let Some(vi) = self.visible.iter().position(|&i| self.entries[i as usize].is_dir() == folder) else { return false };
@@ -116,6 +121,20 @@ impl FolderView {
             .child(crate::i18n::td(label))
             .child(div().font_weight(FontWeight::NORMAL).text_color(p.text_secondary).child(n.to_string()))
             .into_any_element()
+    }
+}
+
+/// What a screen reader's "select" does to the tile at `vi`: chooses it, as an arrow key does. Not a press at the tile's middle, which is
+/// GPUI's own answer: the middle of a tile cut by the list's end is on the green button.
+pub(super) fn read(vi: usize, cx: &Context<FolderView>) -> impl FnMut(Option<&accesskit::ActionData>, &mut Window, &mut App) + 'static {
+    let me = cx.entity().downgrade();
+    move |_, window, cx| {
+        let _ = me.update(cx, |v, cx| {
+            window.focus(&v.focus, cx);
+            v.select_only(vi);
+            v.nx_read = true;
+            cx.notify();
+        });
     }
 }
 
