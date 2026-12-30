@@ -5150,6 +5150,7 @@ version = "1.3.4"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
+ "chrono",
  "image",
  "log",
  "parking_lot 0.12.5",

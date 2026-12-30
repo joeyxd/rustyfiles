@@ -1,4 +1,4 @@
-//! nx: The verbs of the control door that LOOK: places, look, inside, find, picture, details, changes, go; and those that DO (`acts`):
+//! nx: The verbs of the control door that LOOK: places, look, inside, find, picture, details, changes, go, gathered; and those that DO (`acts`):
 //! copy, move, bin, rename, new_folder, undo of a job, jobs, answer, job, run, unpack, pack, clip, menu, new_file. The contract is
 //! Nitro's `product/flow/explorer/DOOR.md`, and `LIVE.md` beside it for `go` and what comes after `job`. Looking
 //! never touches a file and never waits for the window: a verb runs on a thread of the door's own, beside the client's, so that a disk
@@ -9,6 +9,8 @@ mod acts;
 mod changes;
 mod details;
 mod gate;
+mod gather;
+mod gathered;
 mod go;
 mod item;
 mod jobs;
@@ -102,7 +104,7 @@ fn render(answer: Answer) -> String {
 
 type Answer = Result<Value, Fail>;
 
-const VERBS: [&str; 8] = ["places", "look", "inside", "find", "picture", "details", "changes", "go"];
+const VERBS: [&str; 9] = ["places", "look", "inside", "find", "picture", "details", "changes", "go", "gathered"];
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -135,6 +137,16 @@ enum Ask {
     Picture { path: String, px: Option<u32> },
     Details { path: String },
     Changes { paths: Vec<String>, since: Option<String>, wait_ms: Option<u64> },
+    Gathered {
+        kind: gathered::Which,
+        #[serde(default)]
+        by: gathered::By,
+        #[serde(rename = "in")]
+        key: Option<String>,
+        #[serde(default)]
+        from: usize,
+        count: Option<usize>,
+    },
     Go {
         text: String,
         #[serde(rename = "in")]
@@ -173,6 +185,7 @@ pub struct Door {
     waits: Gate,
     decodes: Gate,
     budgets: Budgets,
+    gathered: Arc<gathered::Gathered>,
     jobs: Arc<jobs::Table>,
     hands: OnceLock<Arc<dyn Hands>>,
 }
@@ -185,7 +198,8 @@ impl Door {
     fn with_budgets(sources: impl Sources, budgets: Budgets) -> Arc<Self> {
         let (looks, goes, waits, decodes) = (Gate::new(LOOKS), Gate::new(GOES), Gate::new(WAITS), Gate::new(DECODES));
         Arc::new(Self {
-            sources: Box::new(sources), pages: Arc::default(), drives: Arc::default(), looks, goes, waits, decodes, budgets, jobs: Arc::default(),
+            sources: Box::new(sources), pages: Arc::default(), drives: Arc::default(), looks, goes, waits, decodes, budgets, gathered: Arc::default(),
+            jobs: Arc::default(),
             hands: OnceLock::new(),
         })
     }
@@ -316,6 +330,10 @@ impl Door {
             }
             Ask::Picture { path, px } => picture::picture(&path, px.unwrap_or(256), &self.decodes, until),
             Ask::Details { path } => details::details(&path, reading),
+            Ask::Gathered { kind, by, key, from, count } => {
+                let count = at_most("count", count, 200, 500)?;
+                self.gathered.answer(&*self.sources, &gathered::Asked { which: kind, by, key: key.as_deref(), from, count }, reading)
+            }
             Ask::Go { text, inside, count, so_far } => {
                 let count = at_most("count", count, 8, 50)?;
                 let until = until.min(started + self.budgets.look_reads);
