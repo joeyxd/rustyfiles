@@ -110,7 +110,7 @@ pub fn serve_clients(handler: impl Fn(String, &Client) -> String + Send + Sync +
     serve_at(&name, CLIENT_LIMIT, handler)
 }
 
-fn serve_at(name: &str, limit: Duration, handler: impl Fn(String, &Client) -> String + Send + Sync + 'static) -> bool {
+pub(crate) fn serve_at(name: &str, limit: Duration, handler: impl Fn(String, &Client) -> String + Send + Sync + 'static) -> bool {
     let Some(sid) = crate::dock::startuser::current_sid() else { return false };
     let mut sd = PSECURITY_DESCRIPTOR::default();
     let text = wide(sddl(&sid));

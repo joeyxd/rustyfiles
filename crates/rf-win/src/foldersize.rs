@@ -144,12 +144,13 @@ struct Lane {
 /// network paths and disks that don't say are not. Asked once per drive letter; the answers
 /// are forgotten when a drive comes or goes (a USB disk may take a letter an SSD had).
 fn lane_for(root: &Path) -> Option<Arc<Lane>> {
-    static LANES: OnceLock<Mutex<(u32, HashMap<u8, Option<Arc<Lane>>>)>> = OnceLock::new();
+    static LANES: OnceLock<Mutex<(u32, HashMap<u16, Option<Arc<Lane>>>)>> = OnceLock::new();
     let b = root.to_str()?.as_bytes();
     if b.len() < 2 || b[1] != b':' || !b[0].is_ascii_alphabetic() {
         return None;
     }
     let letter = b[0].to_ascii_uppercase();
+    let disk = crate::nx_vital::disk_key(root)?; // nx: two drives on one disk share its places
     let mask = crate::drives::drive_mask();
     let mut lanes = LANES.get_or_init(Default::default).lock();
     if lanes.0 != mask {
@@ -157,7 +158,7 @@ fn lane_for(root: &Path) -> Option<Arc<Lane>> {
     }
     lanes
         .1
-        .entry(letter)
+        .entry(disk)
         .or_insert_with(|| {
             let hdd = crate::drives::seek_penalty(root) == Some(true);
             log::debug!("foldersize: drive {}: {}", letter as char, if hdd { "spinning, 2 at once" } else { "not limited" });

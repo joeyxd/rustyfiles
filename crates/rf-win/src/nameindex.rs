@@ -509,6 +509,7 @@ struct Build<'a> {
     cancel: &'a AtomicBool,
     /// Entries listed so far, while the build runs (the settings' status line shows it).
     progress: &'a AtomicUsize,
+    work: &'a crate::nx_vital::Work, // nx: waits between two folders when Nitro's watcher asks
 }
 
 /// Folders left out of the index: app data, caches, version-control internals and Windows
@@ -555,6 +556,7 @@ fn skipped_by_rule(dir: &Path) -> bool {
 }
 
 fn walk<'s>(sc: &rayon::Scope<'s>, b: &'s Build<'s>, dir: PathBuf, id: u32) {
+    b.work.breathe(b.cancel); // nx
     if b.cancel.load(Ordering::Relaxed) {
         return;
     }
@@ -613,6 +615,20 @@ fn pool(spinning: bool) -> rayon::ThreadPool {
 /// Walks of disks with a seek penalty go one at a time: two spinning disks walked at once are twice the noise, and two volumes of one
 /// disk would make its head jump between them.
 static SPINNING_WALK: Mutex<()> = Mutex::new(());
+
+/// nx: a walk's turn among those. Not behind one that Nitro's watcher holds back, which may take half an hour: a drive with no journal has
+/// five minutes for its walk, this wait included.
+fn turn(cancel: &AtomicBool) -> Option<std::sync::MutexGuard<'static, ()>> {
+    use std::sync::TryLockError;
+    loop {
+        match SPINNING_WALK.try_lock() {
+            Ok(turn) => return Some(turn),
+            Err(TryLockError::Poisoned(e)) => return Some(e.into_inner()),
+            Err(TryLockError::WouldBlock) if crate::nx_vital::holds_work_back() || cancel.load(Ordering::Relaxed) => return None,
+            Err(TryLockError::WouldBlock) => std::thread::sleep(std::time::Duration::from_millis(100)),
+        }
+    }
+}
 
 impl Index {
     pub fn root(&self) -> &Path {
@@ -678,13 +694,16 @@ impl Index {
         let mut table = Names::new();
         table.intern(b"");
         let names = Mutex::new(table);
-        let b = Build { next: &next, chunks: &chunks, names: &names, cancel, progress };
         let spinning = crate::drives::seek_penalty(root) == Some(true);
-        let _one_at_a_time = spinning.then(|| SPINNING_WALK.lock().unwrap_or_else(|e| e.into_inner()));
+        let _one_at_a_time = if spinning { turn(cancel) } else { None }; // nx: `turn`
         if spinning {
             log::info!("index: {} is a spinning disk: walked by one thread at background priority", root.display());
         }
+        // nx: a drive with no journal has five minutes for its walk (the indexer's STUCK_WALK_LIMIT), so that one waits for nobody
+        let work = if journal.is_some() { crate::nx_vital::Work::start("index", root) } else { crate::nx_vital::Work::free() };
+        let b = Build { next: &next, chunks: &chunks, names: &names, cancel, progress, work: &work };
         pool(spinning).scope(|sc| walk(sc, &b, root.to_path_buf(), 0));
+        drop(work);
         let total = next.load(Ordering::Relaxed) as usize;
         let mut chunks = chunks.into_inner().unwrap();
         chunks.sort_unstable_by_key(|c| c.base);

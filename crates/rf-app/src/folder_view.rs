@@ -4523,6 +4523,8 @@ impl FolderView {
             self.apply_soft(msgs, cx);
             return;
         }
+        #[cfg(windows)] // nx:
+        let waiting = self.entries.is_empty();
         let mut done = false;
         let mut view = None;
         for m in msgs {
@@ -4621,6 +4623,11 @@ impl FolderView {
                     }
                 }
             }
+        }
+        // nx: how long he waited for the folder's first row, for Nitro's watcher of this PC (an empty folder: for its answer)
+        #[cfg(windows)]
+        if waiting && (done || !self.entries.is_empty()) && self.error.is_none() && let Location::Path(p) = self.location() {
+            rf_win::nx_vital::acted("first_row", p, self.load_started.elapsed());
         }
         // Small folders: keep fully sorted while streaming. Huge folders: append now, sort once at the end.
         if done && self.try_install_view(view) {

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crossbeam_channel::{Receiver, Sender};
+use crossbeam_channel::{Receiver, RecvTimeoutError, Sender}; // nx: RecvTimeoutError
 use parking_lot::Mutex;
 use windows::Win32::Foundation::SIZE;
 use windows::Win32::Graphics::Gdi::{
@@ -20,6 +20,7 @@ use windows::Win32::UI::Shell::{
 };
 use windows::core::PCWSTR;
 
+use crate::nx_vital::{PICTURES, Place}; // nx: how many pictures a spinning disk makes at once
 use crate::shell::ensure_com;
 use crate::thumb_limit;
 use crate::wide::wide;
@@ -945,6 +946,9 @@ impl Lane {
                             let Some(req) = req else { break };
                             let started = std::time::Instant::now();
                             let image = urgent_image(&req.path, req.size, req.kind).map(Arc::new);
+                            if image.is_some() {
+                                crate::nx_vital::acted("picture", &req.path, req.queued.elapsed()); // nx
+                            }
                             on_done(Response { key: req.key, image, dropped: false, waited: started - req.queued, took: started.elapsed(), urgent: true });
                         }
                     }
@@ -958,12 +962,20 @@ impl Lane {
 /// Requests made within this long of the newest one belong to the same frame of the same view.
 const ONE_FRAME: std::time::Duration = std::time::Duration::from_millis(12);
 
+/// nx: how soon a worker looks again for room on a spinning disk (as [`crate::foldersize`] does).
+const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_millis(250);
+
 /// The request to serve next: the newest frame's first. Newest first across frames keeps what was
 /// scrolled to ahead of what was scrolled past, but a frame asks for its tiles top to bottom, and
 /// taken newest first they filled a freshly opened folder from the bottom row up (#2396).
-fn take_next(stack: &mut Vec<Request>, quick_only: bool) -> Option<Request> {
-    let i = next_index(stack, |r| r.queued, |r| !quick_only || is_quick(r))?;
-    Some(stack.remove(i))
+///
+/// nx: a request whose spinning disk makes all the pictures it may is passed over, and comes with its place at the disk when it is not.
+/// The one quick worker is never held back: two slow files would keep every quick picture of that disk waiting (#2397 again).
+fn take_next(stack: &mut Vec<Request>, quick_only: bool) -> Option<(Request, Place)> {
+    let i = next_index(stack, |r| r.queued, |r| if quick_only { is_quick(r) } else { PICTURES.has_room(&r.path) })?;
+    let req = stack.remove(i);
+    let place = PICTURES.enter(&req.path);
+    Some((req, place))
 }
 
 /// Whether a request is made here or by a picture type Windows reads quickly, rather than by a
@@ -1051,9 +1063,19 @@ impl ThumbPool {
                     ensure_com();
                     while rx.recv().is_ok() {
                         loop {
-                            let req = take_next(&mut stack.lock(), quick_only);
-                            let Some(req) = req else { break };
+                            let (next, more) = {
+                                let mut stack = stack.lock();
+                                (take_next(&mut stack, quick_only), !stack.is_empty())
+                            };
+                            let Some((req, _place)) = next else {
+                                // nx: what is left is on spinning disks at work, perhaps for another window, whose workers wake nobody here
+                                if more && !quick_only && rx.recv_timeout(LOOK_AGAIN) != Err(RecvTimeoutError::Disconnected) {
+                                    continue;
+                                }
+                                break;
+                            };
                             let started = std::time::Instant::now();
+                            PICTURES.learn(&req.path); // nx
                             let image = make_or_read(&req);
                             on_done(Response { key: req.key, image, dropped: false, waited: started - req.queued, took: started.elapsed(), urgent: false });
                         }
@@ -1517,6 +1539,21 @@ mod tests {
         for _ in 0..2 {
             assert!(t.seen.recv_timeout(WAIT).unwrap().key < 100, "the slow files are answered after the gate opens");
         }
+    }
+
+    /// nx: the places belong to the disk, not to a window: another window's pool had both, and nobody wakes this one when they are free.
+    #[test]
+    fn a_picture_passed_over_for_a_full_disk_comes_when_another_pool_lets_go_and_a_quick_one_never_waits() {
+        let (slow, quick) = (r"Q:\nx-none\plan.skp", r"Q:\nx-none\photo.jpg");
+        PICTURES.pretend(b'Q', 7);
+        let held = [PICTURES.enter(Path::new(slow)), PICTURES.enter(Path::new(slow))];
+        let t = GatedPool::new(2);
+        t.ask_named(100, false, slow);
+        t.ask_named(101, false, quick);
+        assert_eq!(t.seen.recv_timeout(WAIT).unwrap().key, 101, "the quick worker is never held back");
+        assert!(t.seen.recv_timeout(std::time::Duration::from_millis(800)).is_err(), "two at once on that disk");
+        drop(held);
+        assert_eq!(t.seen.recv_timeout(WAIT).unwrap().key, 100);
     }
 
     #[test]

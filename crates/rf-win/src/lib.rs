@@ -56,6 +56,7 @@ pub mod fileops;
 pub mod nx_engine; // nx: worker choices and replacement records
 pub mod nx_flow; // nx: what Flow's verbs ask of Windows
 pub mod nx_mini; // nx: what the small file window asks of Windows
+pub mod nx_vital; // nx: what Nitro's watcher of this PC is told, and what waits when it asks
 pub mod foldersize;
 pub mod everything;
 pub mod sysparams;

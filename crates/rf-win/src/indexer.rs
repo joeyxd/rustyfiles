@@ -788,9 +788,12 @@ pub fn running() -> bool {
 fn follow_journal(slot: &Slot, cancel: &AtomicBool) {
     let mut last_save = Instant::now();
     let mut unreadable = 0;
+    let mut took = Duration::ZERO;
     while !cancel.load(Ordering::Relaxed) {
-        std::thread::sleep(Duration::from_secs(1));
+        crate::nx_vital::rest(took, &slot.root, cancel); // nx: a second, more after a costly round or when Nitro's watcher asks
+        let round = Instant::now();
         let r = crate::nameindex::catch_up_locked(&slot.index, cancel);
+        took = round.elapsed();
         match r {
             Ok(0) => unreadable = 0,
             Ok(_) => {

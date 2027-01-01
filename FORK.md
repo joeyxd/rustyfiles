@@ -107,6 +107,10 @@ All new functionality follows these principles:
 | `crates/rf-win/src/fileops.rs`, `nx_shell.rs` | Optional tracker fields, quiet shell passes, caller decisions and tracked rename, folder and file creation |
 | `crates/rf-core/src/entry.rs` | `plain_letter` also knows the Spanish and Portuguese letters, so every search finds "canción" by "cancion" |
 | `crates/rf-win/src/thumbs.rs` | `picture_for_door`: a file's own picture for the door, without a foreign thumbnail DLL for a common picture |
+| `crates/rf-win/src/thumbs.rs` (`take_next`, the workers) | A spinning disk makes two pictures at once for all its drives, whichever window asks; a worker that passed over one looks again every 250 ms; the picture he is looking at tells Nitro's watcher how long he waited (`nx_vital.rs`) |
+| `crates/rf-win/src/nameindex.rs`, `indexer.rs` | The walk that builds an index waits between two folders when Nitro's watcher asks (`nx_vital::Work`), and another spinning drive does not queue behind it (`turn`); following a drive's changes rests 1 to 5 s by what the last round cost |
+| `crates/rf-win/src/foldersize.rs` | Two drives on one physical disk share one lane |
+| `crates/rf-app/src/folder_view.rs` (`apply`) | The first rows of a folder tell Nitro's watcher how long he waited: a disk's number and milliseconds, never a name |
 | `crates/rf-win/src/drives.rs` | `kind_of` is visible to the door |
 | `crates/rf-app/src/folder_history.rs` | `latest` is visible to the crate: the door's `places` asks it for the last folders |
 | `Cargo.toml`, `crates/rf-app/Cargo.toml` | Our crate `crates/nx-door` (the control door's verbs that look and those that do) |
