@@ -20,6 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use crate::folder_view::FolderView;
 use crate::fluent_menu::MenuView;
 use crate::nx_halo_list::{self as list, Listed};
+use crate::nx_halo_own::{self as own, Own};
 
 const MAGIC: usize = 0x4E48414C;
 const LIMIT: usize = 4096;
@@ -54,9 +55,9 @@ fn shown(answer: Option<usize>) -> (bool, bool) { (matches!(answer, Some(1 | 4))
 fn right_down() -> bool { unsafe { GetKeyState(VK_RBUTTON.0 as i32) < 0 } }
 
 #[allow(clippy::too_many_arguments)]
-fn open_json(id: &str, kind: &str, count: usize, mut label: &str, x: i32, y: i32, t0: i64, off: &[&str], held: bool) -> Vec<u8> {
+fn open_json(id: &str, kind: &str, count: usize, mut label: &str, x: i32, y: i32, t0: i64, off: &[&str], held: bool, own: &str) -> Vec<u8> {
     loop {
-        let bytes = serde_json::to_vec(&json!({"half":HALF,"off":off,"held":held,"v":1,"type":"halo:open","context":id,"kind":kind,"count":count,"label":label,"x":x,"y":y,"t0":t0})).unwrap();
+        let bytes = serde_json::to_vec(&json!({"half":HALF,"off":off,"held":held,"own":own,"v":1,"type":"halo:open","context":id,"kind":kind,"count":count,"label":label,"x":x,"y":y,"t0":t0})).unwrap();
         if bytes.len() <= LIMIT || label.is_empty() { return bytes; }
         let mut end = label.len().saturating_sub(bytes.len() - LIMIT).max(label.len() / 2).min(LIMIT);
         while !label.is_char_boundary(end) { end -= 1; }
@@ -82,7 +83,7 @@ fn parse_act(bytes: &[u8]) -> Option<Act> {
 
 /// What a pick runs. Each one is a command the Explorer's own menu has.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Pick { Open, Rename, Copy, Cut, Properties, Share, Paste, NewFolder, NewText, Terminal, Undo, OwnMenu, WindowsMenu, List, Max, Row(u32) }
+enum Pick { Open, Rename, Copy, Cut, Properties, Share, Paste, NewFolder, NewText, Terminal, Undo, OwnMenu, WindowsMenu, List, Max, Own(Own), Row(u32) }
 
 fn pick(action: &str) -> Option<Pick> {
     Some(match action {
@@ -102,7 +103,7 @@ fn pick(action: &str) -> Option<Pick> {
         "ui.shellMenu" => Pick::WindowsMenu,
         "ui.list" => Pick::List,
         "ui.max" => Pick::Max,
-        _ => Pick::Row(action.strip_prefix("row:")?.parse().ok()?),
+        _ => match own::pick(action) { Some(own) => Pick::Own(own), None => Pick::Row(action.strip_prefix("row:")?.parse().ok()?) },
     })
 }
 
@@ -111,7 +112,7 @@ impl Pick {
     /// what was clicked.
     fn fits(self, background: bool) -> bool {
         match self {
-            Pick::Open | Pick::Rename | Pick::Copy | Pick::Cut | Pick::Properties | Pick::Share => !background,
+            Pick::Open | Pick::Rename | Pick::Copy | Pick::Cut | Pick::Properties | Pick::Share | Pick::Own(_) => !background,
             Pick::Paste | Pick::NewFolder | Pick::NewText | Pick::Terminal | Pick::Undo => background,
             Pick::OwnMenu | Pick::WindowsMenu | Pick::List | Pick::Max | Pick::Row(_) => true,
         }
@@ -197,7 +198,8 @@ impl Opening {
     /// What the pick runs, looked at now.
     fn answer(&self, act: &Act, cx: &App) -> (isize, bool) {
         let told = act.action != "ui.max" || !for_max(&self.items, &self.dir, self.background).is_empty();
-        answer(act, &self.id, self.background, self.valid(cx), told, |row| self.has_row(row), &self.seen)
+        let same = self.valid(cx) && own::pick(&act.action).is_none_or(|own| own.fits(self.items.len()));
+        answer(act, &self.id, self.background, same, told, |row| self.has_row(row), &self.seen)
     }
     fn has_row(&self, row: u32) -> bool { self.list.as_ref().is_some_and(|list| list.run_of(row).is_some()) }
 }
@@ -351,6 +353,7 @@ fn run(act: &Act, cx: &mut App) {
             Pick::WindowsMenu => view.show_native_menu(background, window, cx),
             // With every command, as Shift+right click has them: the list is where all of them are.
             Pick::List => crate::ctx_menu::with_options(|| view.show_halo_menu(items, dir, background, Some(list::nowhere(number)), None, window, cx)),
+            Pick::Own(own) => own.run(view, items, window, cx),
             Pick::Max | Pick::Row(_) => {}
         });
     });
@@ -421,11 +424,13 @@ pub(crate) fn offer(view: &FolderView, items: &[PathBuf], dir: &Path, background
     // (a number a menu's place can carry exactly: list::nowhere)
     let number = (NEXT.fetch_add(1, Ordering::Relaxed) % (1 << 20)) as u32;
     let id = format!("{}-{t0}-{number}", std::process::id());
-    let kind = kind(background, items.len(), single_dir(view, cx, items));
+    let folder = single_dir(view, cx, items);
+    let kind = kind(background, items.len(), folder);
+    let own = if background { "" } else { own::offered(items, dir, folder) };
     let label = if background { dir.file_name() } else if items.len() == 1 { items[0].file_name() } else { None };
     let label = label.map(|s| s.to_string_lossy()).unwrap_or_default();
     let held = right_down();
-    let mut bytes = open_json(&id, kind, items.len(), &label, mouse.x, mouse.y, t0, &off(background, dir), held);
+    let mut bytes = open_json(&id, kind, items.len(), &label, mouse.x, mouse.y, t0, &off(background, dir), held, own);
     OPENING.with_borrow_mut(|o| *o = None);
     let (taken, follows) = shown(start_reply(cx).and_then(|reply| to_door(&mut bytes, reply, 60)));
     if taken {
@@ -449,7 +454,7 @@ mod tests {
     use serde_json::Value;
 
     fn open_json(id: &str, kind: &str, count: usize, label: &str, x: i32, y: i32, t0: i64) -> Vec<u8> {
-        super::open_json(id, kind, count, label, x, y, t0, &["clipboardEmpty"], true)
+        super::open_json(id, kind, count, label, x, y, t0, &["clipboardEmpty"], true, "extract")
     }
     /// On items, with a list that holds row 7.
     fn answer(act: &super::Act, id: &str, same: bool, seen: &HashSet<u64>) -> (isize, bool) {
@@ -468,7 +473,7 @@ mod tests {
             ("win.copy", Copy, items), ("win.cut", Cut, items), ("win.properties", Properties, items), ("share.windows", Share, items),
             ("win.paste", Paste, background), ("win.newFolder", NewFolder, background), ("new.text", NewText, background),
             ("win.terminal", Terminal, background), ("win.undo", Undo, background),
-            ("ui.more", OwnMenu, (true, true)), ("ui.shellMenu", WindowsMenu, (true, true)), ("ui.list", List, (true, true)), ("ui.max", Max, (true, true)), ("row:7", Row(7), (true, true)),
+            ("ui.more", OwnMenu, (true, true)), ("ui.shellMenu", WindowsMenu, (true, true)), ("ui.list", List, (true, true)), ("ui.max", Max, (true, true)), ("extract.here", Own(super::Own::Here), items), ("win.print", Own(super::Own::Print), items), ("row:7", Row(7), (true, true)),
         ] {
             assert_eq!(pick(action), Some(runs), "{action}");
             for (on_background, works) in [(false, on_items), (true, on_background)] {
@@ -543,7 +548,7 @@ mod tests {
         assert_eq!(value["type"], "halo:open");
         assert_eq!(value["x"], -100);
         assert_eq!(value["t0"], 123);
-        assert_eq!((&value["half"], &value["off"], &value["held"]), (&serde_json::json!(3), &serde_json::json!(["clipboardEmpty"]), &serde_json::json!(true)));
+        assert_eq!((&value["half"], &value["off"], &value["held"], &value["own"]), (&serde_json::json!(3), &serde_json::json!(["clipboardEmpty"]), &serde_json::json!(true), &serde_json::json!("extract")));
     }
 
     #[test]
