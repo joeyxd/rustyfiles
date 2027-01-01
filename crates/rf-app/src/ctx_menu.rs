@@ -2240,7 +2240,7 @@ fn compress(cx: &mut App, items: Vec<PathBuf>, format: rf_archive::Format) {
 }
 
 /// Files' "Create archive" dialog (see `archive_dialog`), for the archive beside the first item.
-fn create_archive_dialog(items: Vec<PathBuf>, window: &mut Window, cx: &mut App) {
+pub(crate) fn create_archive_dialog(items: Vec<PathBuf>, window: &mut Window, cx: &mut App) {
     let Some((dir, stem)) = archive_stem(&items) else { return };
     crate::archive_dialog::show(items, dir, stem, window, cx);
 }

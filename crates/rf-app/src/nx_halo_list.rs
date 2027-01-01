@@ -60,7 +60,7 @@ fn clean(text: &str, most: usize) -> String {
 fn part(item: &Item) -> Option<&'static str> {
     match item {
         Item::Sub { items: Sub::Pending { key, .. }, .. } => ["openwith", "sendto", "new"].into_iter().find(|part| part == key),
-        Item::Sub { label, .. } | Item::Action { label, .. } => [("layout", t!("Sayfa düzeni")), ("sort", t!("Sırala")), ("group", t!("Gruplandır")), ("open", t!("Yeni sekmede aç"))]
+        Item::Sub { label, .. } | Item::Action { label, .. } => [("layout", t!("Sayfa düzeni")), ("sort", t!("Sırala")), ("group", t!("Gruplandır")), ("open", t!("Yeni sekmede aç")), ("convert", t!("Dönüştür"))]
             .into_iter().find(|(_, name)| *name == label.as_ref()).map(|(part, _)| part),
         _ => None,
     }

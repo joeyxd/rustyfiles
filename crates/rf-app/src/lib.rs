@@ -95,6 +95,7 @@ mod nx_flow; // nx: Win+E is offered to Nitro's stage before a window opens.
 mod nx_jobs; // nx: the door's acts as operations of the Status Center.
 mod nx_halo;
 mod nx_halo_list;
+mod nx_halo_own;
 mod nx_age; // nx: Modified date colours.
 mod nx_product; // nx: what Nitro's own dock, Start and desktop stand in for.
 mod nx_defaults; // nx: one-time settings migration.
